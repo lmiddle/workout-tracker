@@ -1,0 +1,125 @@
+// Core data model. See spec sections 2, 3 and 10.
+//
+// Design notes:
+// - A Program embeds its exercises (one record per program). Programs are small,
+//   so this keeps reads, writes and reordering simple and atomic.
+// - Every program has exactly two sections, Mobility then Workout, enforced by
+//   the shape of `sections` rather than by a list.
+// - An Exercise keeps BOTH the weighted and timed fields. Only the ones for its
+//   current `type` are shown and used. Switching type and back restores the old values.
+// - Sessions copy (snapshot) each exercise when they start, so later program
+//   edits never change past history (spec 4: "changes apply to future sessions only").
+// - History is looked up by `exerciseId + type` (see `historyKey`), so weighted
+//   and timed history for the same exercise never mix (spec 3).
+
+export type ExerciseType = 'weighted' | 'timed';
+
+export type SectionKey = 'mobility' | 'workout';
+
+/** Display order of sections. Mobility always comes first. */
+export const SECTION_ORDER: readonly SectionKey[] = ['mobility', 'workout'] as const;
+
+export const SECTION_LABELS: Record<SectionKey, string> = {
+  mobility: 'Mobility',
+  workout: 'Workout',
+};
+
+export type Cues = [string, string, string];
+
+export interface Exercise {
+  id: string;
+  name: string;
+  type: ExerciseType;
+  sets: number;
+  restSeconds: number;
+  cues: Cues;
+  notes: string;
+
+  // Used when type === 'weighted'
+  targetReps: number | null;
+  /** null means bodyweight / no weight */
+  targetWeight: number | null;
+
+  // Used when type === 'timed'
+  targetDurationSeconds: number | null;
+  /** Get-ready countdown before each timed set. 0 disables it. */
+  getReadySeconds: number;
+}
+
+export interface Program {
+  id: string;
+  name: string;
+  archived: boolean;
+  /** Sort order on the programs list (lower first). */
+  position: number;
+  sections: Record<SectionKey, Exercise[]>;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ---------------------------------------------------------------------------
+// Sessions. Defined now so the database schema is stable; used from step 2 on.
+// ---------------------------------------------------------------------------
+
+export interface WeightedSet {
+  kind: 'weighted';
+  /** null means bodyweight */
+  weight: number | null;
+  reps: number;
+  completedAt: number;
+}
+
+export interface TimedSet {
+  kind: 'timed';
+  /** Actual seconds held (can be less than target if stopped early). */
+  durationSeconds: number;
+  completedAt: number;
+}
+
+export type LoggedSet = WeightedSet | TimedSet;
+
+export interface SessionExercise {
+  /** Snapshot of the exercise as it was when the session started. */
+  exercise: Exercise;
+  section: SectionKey;
+  sets: LoggedSet[];
+  skipped: boolean;
+  painText: string;
+  /** 0-10, null if not recorded */
+  painLevel: number | null;
+  feltGood: string;
+}
+
+export type SessionStatus = 'in_progress' | 'completed';
+
+export interface Session {
+  id: string;
+  programId: string;
+  /** Program name at the time of the session. */
+  programName: string;
+  status: SessionStatus;
+  startedAt: number;
+  finishedAt: number | null;
+  exercises: SessionExercise[];
+  note: string;
+  /** `historyKey`s of every exercise in this session, indexed for fast lookups. */
+  historyKeys: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+export type WeightUnit = 'lb' | 'kg';
+
+export interface Settings {
+  key: 'app';
+  weeklyGoal: number;
+  weightUnit: WeightUnit;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  key: 'app',
+  weeklyGoal: 3,
+  weightUnit: 'lb',
+};

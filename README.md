@@ -1,0 +1,31 @@
+# Workout Tracker PWA
+
+Mobile-first, local-only workout program builder and logger. See the requirements spec for the full feature list.
+
+## Run
+
+```bash
+npm install
+npm run dev      # dev server, also reachable from your phone on the same Wi-Fi
+npm test         # unit tests (model + IndexedDB layer)
+npm run build    # production build in dist/
+```
+
+## Structure
+
+- `src/db/types.ts`: data model (Program, Exercise, Session, Settings)
+- `src/db/model.ts`: pure helpers (create, duplicate, reorder, validate)
+- `src/db/db.ts`: IndexedDB storage via `idb`
+- `src/screens/`: Programs list, Program editor, Exercise editor, Settings
+- `src/router.ts`: tiny hash router (works offline / from the home screen)
+
+## Progress (spec §13 build order)
+
+- [x] 1. Data model, program builder, two-section structure
+- [ ] 2. Workout mode (weighted + timed, timers, Wake Lock)
+- [ ] 3. Prefill from last session
+- [ ] 4. Session saving, calendar, home summary
+- [ ] 5. Notes and pain tracking
+- [ ] 6. Weekly and monthly reports
+- [ ] 7. Export/import, PWA install polish
+- [ ] 8. v2 items

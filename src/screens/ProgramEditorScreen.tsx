@@ -1,0 +1,162 @@
+import { useCallback, useEffect, useState } from 'react';
+import Header from '../components/Header';
+import type { Program, SectionKey, WeightUnit } from '../db/types';
+import { SECTION_LABELS, SECTION_ORDER } from '../db/types';
+import { copyProgram, getProgram, getSettings, saveProgram, setProgramArchived } from '../db/db';
+import { describeExercise, moveExercise, removeExercise } from '../db/model';
+import { navigate } from '../router';
+
+export default function ProgramEditorScreen({ programId }: { programId: string }) {
+  const [program, setProgram] = useState<Program | null | undefined>(undefined);
+  const [unit, setUnit] = useState<WeightUnit>('lb');
+  const [name, setName] = useState('');
+
+  const reload = useCallback(async () => {
+    const p = await getProgram(programId);
+    setProgram(p ?? null);
+    if (p) setName(p.name);
+  }, [programId]);
+
+  useEffect(() => {
+    void reload();
+    void getSettings().then((s) => setUnit(s.weightUnit));
+  }, [reload]);
+
+  if (program === undefined) return <Header title="" back="/" />;
+  if (program === null) {
+    return (
+      <>
+        <Header title="Not found" back="/" />
+        <main className="screen">
+          <p>This program doesn't exist.</p>
+        </main>
+      </>
+    );
+  }
+
+  async function update(next: Program) {
+    setProgram(next);
+    await saveProgram(next);
+  }
+
+  async function saveName() {
+    const trimmed = name.trim();
+    if (!program) return;
+    if (!trimmed) {
+      setName(program.name);
+      return;
+    }
+    if (trimmed !== program.name) await update({ ...program, name: trimmed, updatedAt: Date.now() });
+  }
+
+  async function handleDuplicate() {
+    const copy = await copyProgram(programId);
+    if (copy) navigate(`/program/${copy.id}`);
+  }
+
+  async function handleArchive() {
+    if (!program) return;
+    if (!program.archived && !window.confirm(`Archive "${program.name}"? You can restore it later.`)) return;
+    await setProgramArchived(programId, !program.archived);
+    if (program.archived) await reload();
+    else navigate('/');
+  }
+
+  async function handleRemove(section: SectionKey, exerciseId: string, exerciseName: string) {
+    if (!program) return;
+    if (!window.confirm(`Remove "${exerciseName || 'this exercise'}" from ${SECTION_LABELS[section]}?`)) return;
+    await update(removeExercise(program, exerciseId));
+  }
+
+  return (
+    <>
+      <Header title="Edit program" back="/" />
+      <main className="screen">
+        {program.archived && <div className="banner">This program is archived.</div>}
+
+        <label className="field">
+          <span className="field-label">Program name</span>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={saveName}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </label>
+
+        {SECTION_ORDER.map((section, sectionIndex) => {
+          const exercises = program.sections[section];
+          return (
+            <section key={section} className="section">
+              <h2 className="section-title">
+                <span className="section-num">{sectionIndex + 1}</span> {SECTION_LABELS[section]}
+                <span className="section-count">{exercises.length}</span>
+              </h2>
+
+              {exercises.length === 0 && <p className="muted small">No exercises yet.</p>}
+
+              <ul className="list">
+                {exercises.map((ex, i) => (
+                  <li key={ex.id} className="card card-row">
+                    <a className="card-main" href={`#/program/${program.id}/exercise/${ex.id}`}>
+                      <span className="card-title">
+                        {ex.name || 'Unnamed'} <span className={`tag tag-${ex.type}`}>{ex.type}</span>
+                      </span>
+                      <span className="card-sub">{describeExercise(ex, unit)}</span>
+                    </a>
+                    <div className="reorder">
+                      <button
+                        className="icon-btn"
+                        aria-label={`Move ${ex.name} up`}
+                        disabled={i === 0}
+                        onClick={() => update(moveExercise(program, section, i, i - 1))}
+                      >
+                        ▲
+                      </button>
+                      <button
+                        className="icon-btn"
+                        aria-label={`Move ${ex.name} down`}
+                        disabled={i === exercises.length - 1}
+                        onClick={() => update(moveExercise(program, section, i, i + 1))}
+                      >
+                        ▼
+                      </button>
+                      <button
+                        className="icon-btn icon-danger"
+                        aria-label={`Remove ${ex.name}`}
+                        onClick={() => handleRemove(section, ex.id, ex.name)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              <a
+                className="btn btn-secondary btn-block"
+                href={`#/program/${program.id}/exercise/new?section=${section}`}
+              >
+                + Add to {SECTION_LABELS[section]}
+              </a>
+            </section>
+          );
+        })}
+
+        <p className="muted small">
+          Changes apply to future workouts only. Past sessions keep the version they were logged with.
+        </p>
+
+        <div className="button-row">
+          <button className="btn btn-ghost" onClick={handleDuplicate}>
+            Duplicate
+          </button>
+          <button className="btn btn-ghost" onClick={handleArchive}>
+            {program.archived ? 'Restore' : 'Archive'}
+          </button>
+        </div>
+      </main>
+    </>
+  );
+}
