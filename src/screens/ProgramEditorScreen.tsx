@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import Header from '../components/Header';
+import { confirmDialog } from '../components/dialogs';
 import type { Program, SectionKey, WeightUnit } from '../db/types';
 import { SECTION_LABELS, SECTION_ORDER } from '../db/types';
 import { copyProgram, getProgram, getSettings, saveProgram, setProgramArchived } from '../db/db';
@@ -57,7 +58,11 @@ export default function ProgramEditorScreen({ programId }: { programId: string }
 
   async function handleArchive() {
     if (!program) return;
-    if (!program.archived && !window.confirm(`Archive "${program.name}"? You can restore it later.`)) return;
+    if (
+      !program.archived &&
+      !(await confirmDialog(`Archive "${program.name}"?`, { message: 'You can restore it later.', confirmLabel: 'Archive' }))
+    )
+      return;
     await setProgramArchived(programId, !program.archived);
     if (program.archived) await reload();
     else navigate('/');
@@ -65,7 +70,13 @@ export default function ProgramEditorScreen({ programId }: { programId: string }
 
   async function handleRemove(section: SectionKey, exerciseId: string, exerciseName: string) {
     if (!program) return;
-    if (!window.confirm(`Remove "${exerciseName || 'this exercise'}" from ${SECTION_LABELS[section]}?`)) return;
+    if (
+      !(await confirmDialog(`Remove "${exerciseName || 'this exercise'}" from ${SECTION_LABELS[section]}?`, {
+        confirmLabel: 'Remove',
+        danger: true,
+      }))
+    )
+      return;
     await update(removeExercise(program, exerciseId));
   }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import Header from '../components/Header';
+import { confirmDialog, promptDialog } from '../components/dialogs';
 import type { Program, Session } from '../db/types';
 import {
   createProgram,
@@ -34,7 +35,7 @@ export default function ProgramsScreen() {
   const archived = programs.filter((p) => p.archived);
 
   async function handleCreate() {
-    const name = window.prompt('Program name', '');
+    const name = await promptDialog('New program', { placeholder: 'e.g. Lower Body Day', confirmLabel: 'Create' });
     if (name === null) return;
     const program = await createProgram(name);
     navigate(`/program/${program.id}`);
@@ -54,13 +55,27 @@ export default function ProgramsScreen() {
 
   async function handleDiscard() {
     if (!unfinished) return;
-    if (!window.confirm(`Discard the unfinished "${unfinished.programName}" workout? Nothing from it will be saved.`)) return;
+    if (
+      !(await confirmDialog(`Discard the unfinished "${unfinished.programName}" workout?`, {
+        message: 'Nothing from it will be saved.',
+        confirmLabel: 'Discard',
+        danger: true,
+      }))
+    )
+      return;
     await deleteSession(unfinished.id);
     await reload();
   }
 
   async function handleDelete(p: Program) {
-    if (!window.confirm(`Delete "${p.name}" permanently? Past workout history is kept.`)) return;
+    if (
+      !(await confirmDialog(`Delete "${p.name}" permanently?`, {
+        message: 'Past workout history is kept.',
+        confirmLabel: 'Delete',
+        danger: true,
+      }))
+    )
+      return;
     await deleteProgram(p.id);
     await reload();
   }

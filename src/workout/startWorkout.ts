@@ -1,5 +1,6 @@
 import { deleteSession, getInProgressSession, getProgram, saveSession } from '../db/db';
 import { navigate } from '../router';
+import { alertDialog, chooseDialog } from '../components/dialogs';
 import { unlockAudio } from './alerts';
 import { startSession } from './session';
 
@@ -8,17 +9,26 @@ export async function startWorkout(programId: string): Promise<void> {
   unlockAudio();
   const existing = await getInProgressSession();
   if (existing) {
-    if (window.confirm(`You have an unfinished "${existing.programName}" workout. Resume it?`)) {
+    const choice = await chooseDialog(
+      'Unfinished workout',
+      [
+        { label: `Resume "${existing.programName}"`, value: 'resume', style: 'primary' },
+        { label: 'Discard it and start new', value: 'discard', style: 'danger' },
+        { label: 'Cancel', value: 'cancel', style: 'ghost' },
+      ],
+      `You didn't finish your "${existing.programName}" workout.`,
+    );
+    if (choice === 'resume') {
       navigate(`/workout/${existing.id}`);
       return;
     }
-    if (!window.confirm('Discard the unfinished workout and start a new one?')) return;
+    if (choice !== 'discard') return;
     await deleteSession(existing.id);
   }
   const program = await getProgram(programId);
   if (!program) return;
   if (program.sections.mobility.length + program.sections.workout.length === 0) {
-    window.alert('Add at least one exercise to this program first.');
+    await alertDialog('Add at least one exercise to this program first.');
     return;
   }
   const session = startSession(program);

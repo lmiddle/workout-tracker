@@ -1,4 +1,5 @@
 import { useRoute } from './router';
+import { DialogHost } from './components/dialogs';
 import ProgramsScreen from './screens/ProgramsScreen';
 import ProgramEditorScreen from './screens/ProgramEditorScreen';
 import ExerciseEditorScreen from './screens/ExerciseEditorScreen';
@@ -6,6 +7,15 @@ import SettingsScreen from './screens/SettingsScreen';
 import WorkoutScreen from './screens/WorkoutScreen';
 
 export default function App() {
+  return (
+    <>
+      <Screen />
+      <DialogHost />
+    </>
+  );
+}
+
+function Screen() {
   const route = useRoute();
   switch (route.name) {
     case 'program':

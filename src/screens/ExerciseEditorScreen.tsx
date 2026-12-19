@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Header from '../components/Header';
+import { confirmDialog } from '../components/dialogs';
 import NumberField from '../components/NumberField';
 import type { Exercise, ExerciseType, Program, SectionKey, WeightUnit } from '../db/types';
 import { SECTION_LABELS, SECTION_ORDER } from '../db/types';
@@ -101,7 +102,7 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
 
   async function handleDelete() {
     if (!program || !draft) return;
-    if (!window.confirm(`Remove "${draft.name || 'this exercise'}"?`)) return;
+    if (!(await confirmDialog(`Remove "${draft.name || 'this exercise'}"?`, { confirmLabel: 'Remove', danger: true }))) return;
     await saveProgram(removeExercise(program, draft.id));
     navigate(back, { replace: true });
   }

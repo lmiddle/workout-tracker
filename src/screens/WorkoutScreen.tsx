@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Header from '../components/Header';
 import Stepper from '../components/Stepper';
+import { confirmDialog } from '../components/dialogs';
 import type { LoggedSet, Session, SessionExercise, TimerState, WeightUnit } from '../db/types';
 import { SECTION_LABELS } from '../db/types';
 import { getSession, getSettings, saveSession } from '../db/db';
@@ -129,16 +130,18 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
 
   const doneEditing = () => setEditing(null);
 
-  function handleFinish() {
+  async function handleFinish() {
     if (!session) return;
     const pending = session.exercises.reduce(
       (n, e) => n + (e.skipped ? 0 : e.sets.filter((s) => s.status === 'pending').length),
       0,
     );
-    const msg = pending
-      ? `Finish workout? ${pending} unlogged set${pending === 1 ? '' : 's'} will be marked skipped.`
-      : 'Finish workout?';
-    if (!window.confirm(msg)) return;
+    const ok = await confirmDialog('Finish workout?', {
+      message: pending ? `${pending} unlogged set${pending === 1 ? '' : 's'} will be marked skipped.` : undefined,
+      confirmLabel: 'Finish',
+      cancelLabel: 'Keep going',
+    });
+    if (!ok) return;
     commit(finishSession(session));
     window.scrollTo(0, 0);
   }
