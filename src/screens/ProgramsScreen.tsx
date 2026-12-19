@@ -1,15 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import Header from '../components/Header';
-import type { Program } from '../db/types';
-import { createProgram, deleteProgram, listPrograms, reorderPrograms, setProgramArchived } from '../db/db';
+import type { Program, Session } from '../db/types';
+import {
+  createProgram,
+  deleteProgram,
+  deleteSession,
+  getInProgressSession,
+  listPrograms,
+  reorderPrograms,
+  setProgramArchived,
+} from '../db/db';
 import { moveItem } from '../db/model';
 import { navigate } from '../router';
+import { unlockAudio } from '../workout/alerts';
+import { startWorkout } from '../workout/startWorkout';
 
 export default function ProgramsScreen() {
   const [programs, setPrograms] = useState<Program[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [unfinished, setUnfinished] = useState<Session | null>(null);
 
-  const reload = useCallback(async () => setPrograms(await listPrograms()), []);
+  const reload = useCallback(async () => {
+    setPrograms(await listPrograms());
+    setUnfinished((await getInProgressSession()) ?? null);
+  }, []);
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -38,6 +52,13 @@ export default function ProgramsScreen() {
     await reload();
   }
 
+  async function handleDiscard() {
+    if (!unfinished) return;
+    if (!window.confirm(`Discard the unfinished "${unfinished.programName}" workout? Nothing from it will be saved.`)) return;
+    await deleteSession(unfinished.id);
+    await reload();
+  }
+
   async function handleDelete(p: Program) {
     if (!window.confirm(`Delete "${p.name}" permanently? Past workout history is kept.`)) return;
     await deleteProgram(p.id);
@@ -55,6 +76,32 @@ export default function ProgramsScreen() {
         }
       />
       <main className="screen">
+        {unfinished && (
+          <div className="resume-card">
+            <div>
+              <div className="card-title">Workout in progress</div>
+              <div className="card-sub">
+                {unfinished.programName} · started{' '}
+                {new Date(unfinished.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+              </div>
+            </div>
+            <div className="button-row">
+              <button className="btn btn-ghost" onClick={handleDiscard}>
+                Discard
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  unlockAudio();
+                  navigate(`/workout/${unfinished.id}`);
+                }}
+              >
+                Resume
+              </button>
+            </div>
+          </div>
+        )}
+
         {active.length === 0 && (
           <div className="empty">
             <p>No programs yet.</p>
@@ -72,6 +119,14 @@ export default function ProgramsScreen() {
                 </span>
               </a>
               <div className="reorder">
+                <button
+                  className="icon-btn icon-start"
+                  aria-label={`Start ${p.name}`}
+                  disabled={p.sections.mobility.length + p.sections.workout.length === 0}
+                  onClick={() => startWorkout(p.id)}
+                >
+                  ▶
+                </button>
                 <button
                   className="icon-btn"
                   aria-label={`Move ${p.name} up`}

@@ -3,6 +3,7 @@ import ProgramsScreen from './screens/ProgramsScreen';
 import ProgramEditorScreen from './screens/ProgramEditorScreen';
 import ExerciseEditorScreen from './screens/ExerciseEditorScreen';
 import SettingsScreen from './screens/SettingsScreen';
+import WorkoutScreen from './screens/WorkoutScreen';
 
 export default function App() {
   const route = useRoute();
@@ -17,6 +18,8 @@ export default function App() {
           exerciseId={route.exerciseId}
         />
       );
+    case 'workout':
+      return <WorkoutScreen key={route.sessionId} sessionId={route.sessionId} />;
     case 'settings':
       return <SettingsScreen />;
     default:

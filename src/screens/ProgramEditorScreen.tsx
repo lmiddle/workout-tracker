@@ -5,6 +5,7 @@ import { SECTION_LABELS, SECTION_ORDER } from '../db/types';
 import { copyProgram, getProgram, getSettings, saveProgram, setProgramArchived } from '../db/db';
 import { describeExercise, moveExercise, removeExercise } from '../db/model';
 import { navigate } from '../router';
+import { startWorkout } from '../workout/startWorkout';
 
 export default function ProgramEditorScreen({ programId }: { programId: string }) {
   const [program, setProgram] = useState<Program | null | undefined>(undefined);
@@ -73,6 +74,16 @@ export default function ProgramEditorScreen({ programId }: { programId: string }
       <Header title="Edit program" back="/" />
       <main className="screen">
         {program.archived && <div className="banner">This program is archived.</div>}
+
+        {!program.archived && (
+          <button
+            className="btn btn-primary btn-block btn-huge"
+            disabled={program.sections.mobility.length + program.sections.workout.length === 0}
+            onClick={() => startWorkout(program.id)}
+          >
+            ▶ Start workout
+          </button>
+        )}
 
         <label className="field">
           <span className="field-label">Program name</span>

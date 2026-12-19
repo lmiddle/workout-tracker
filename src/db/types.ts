@@ -61,19 +61,29 @@ export interface Program {
 // Sessions. Defined now so the database schema is stable; used from step 2 on.
 // ---------------------------------------------------------------------------
 
+export type SetStatus = 'pending' | 'done' | 'skipped';
+
+/**
+ * One planned set. Pending sets hold the prefilled values (targets now, "last
+ * time" from step 3); confirming a set marks it done with whatever values it holds.
+ */
 export interface WeightedSet {
   kind: 'weighted';
+  status: SetStatus;
   /** null means bodyweight */
   weight: number | null;
   reps: number;
-  completedAt: number;
+  completedAt: number | null;
 }
 
 export interface TimedSet {
   kind: 'timed';
-  /** Actual seconds held (can be less than target if stopped early). */
-  durationSeconds: number;
-  completedAt: number;
+  status: SetStatus;
+  /** Planned hold for this set (editable before starting). */
+  targetSeconds: number;
+  /** Actual seconds held (can be less than target if stopped early). null until done. */
+  durationSeconds: number | null;
+  completedAt: number | null;
 }
 
 export type LoggedSet = WeightedSet | TimedSet;
@@ -90,6 +100,15 @@ export interface SessionExercise {
   feltGood: string;
 }
 
+/**
+ * The one running timer, stored as timestamps (not ticks) so it stays correct
+ * if the screen dims, the phone locks, or the app is closed and reopened.
+ */
+export type TimerState =
+  | { kind: 'rest'; startedAt: number; durationSeconds: number }
+  | { kind: 'getReady'; startedAt: number; durationSeconds: number; exerciseIndex: number; setIndex: number }
+  | { kind: 'hold'; startedAt: number; durationSeconds: number; exerciseIndex: number; setIndex: number };
+
 export type SessionStatus = 'in_progress' | 'completed';
 
 export interface Session {
@@ -100,7 +119,11 @@ export interface Session {
   status: SessionStatus;
   startedAt: number;
   finishedAt: number | null;
+  /** Mobility exercises first, then Workout, in program order. */
   exercises: SessionExercise[];
+  /** Index into `exercises` of the exercise on screen. */
+  currentIndex: number;
+  timer: TimerState | null;
   note: string;
   /** `historyKey`s of every exercise in this session, indexed for fast lookups. */
   historyKeys: string[];

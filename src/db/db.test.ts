@@ -49,3 +49,17 @@ describe('settings store', () => {
     expect(await getSettings()).toMatchObject({ weeklyGoal: 4, weightUnit: 'lb' });
   });
 });
+
+describe('sessions store', () => {
+  it('finds the in-progress session', async () => {
+    const { saveSession, getInProgressSession, getSession } = await import('./db');
+    const { startSession, finishSession } = await import('../workout/session');
+    const p = await createProgram('A');
+    const done = finishSession(startSession(p, 1000), 2000);
+    const live = startSession(p, 3000);
+    await saveSession(done);
+    await saveSession(live);
+    expect((await getInProgressSession())?.id).toBe(live.id);
+    expect((await getSession(done.id))?.status).toBe('completed');
+  });
+});

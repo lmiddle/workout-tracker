@@ -147,3 +147,25 @@ export async function saveSettings(patch: Partial<Omit<Settings, 'key'>>): Promi
   await (await getDB()).put('settings', next);
   return next;
 }
+
+// ---------------------------------------------------------------------------
+// Sessions
+// ---------------------------------------------------------------------------
+
+export async function saveSession(session: Session): Promise<void> {
+  await (await getDB()).put('sessions', session);
+}
+
+export async function getSession(id: string): Promise<Session | undefined> {
+  return (await getDB()).get('sessions', id);
+}
+
+export async function deleteSession(id: string): Promise<void> {
+  await (await getDB()).delete('sessions', id);
+}
+
+/** The unfinished workout, if any (most recent first if somehow several). */
+export async function getInProgressSession(): Promise<Session | undefined> {
+  const all = await (await getDB()).getAllFromIndex('sessions', 'by_status', 'in_progress');
+  return all.sort((a, b) => b.startedAt - a.startedAt)[0];
+}
