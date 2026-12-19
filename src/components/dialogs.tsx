@@ -122,29 +122,32 @@ export function DialogHost() {
             </div>
           </>
         ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              close(text);
-            }}
-          >
+          // No <form>: some embedded viewers block form submission entirely.
+          <div className="dialog-form">
             <input
               ref={inputRef}
               id="dialog-input"
               type="text"
+              enterKeyHint="done"
               value={text}
               placeholder={req.placeholder}
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  close(text);
+                }
+              }}
             />
             <div className="dialog-buttons">
               <button type="button" className="btn btn-ghost" onClick={() => close(null)}>
                 Cancel
               </button>
-              <button type="submit" className="btn btn-primary">
+              <button type="button" className="btn btn-primary" onClick={() => close(text)}>
                 {req.confirmLabel}
               </button>
             </div>
-          </form>
+          </div>
         )}
       </div>
     </div>

@@ -279,8 +279,10 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
           </button>
         )}
 
-        {wakeLock === 'unsupported' && (
-          <p className="muted small">Screen wake lock isn't supported in this browser. Keep the screen on manually.</p>
+        {(wakeLock === 'unsupported' || wakeLock === 'blocked') && (
+          <p className="muted small">
+            This browser won't keep the screen awake here, so your screen may dim. Timers stay accurate either way.
+          </p>
         )}
       </main>
 

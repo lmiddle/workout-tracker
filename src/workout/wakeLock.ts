@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 
 type Sentinel = { release(): Promise<void>; addEventListener(t: 'release', cb: () => void): void };
 
-export type WakeLockStatus = 'unsupported' | 'active' | 'inactive';
+/** 'blocked': the browser has the feature but refused it (e.g. inside an embedded viewer). */
+export type WakeLockStatus = 'unsupported' | 'blocked' | 'active' | 'inactive';
 
 export function useWakeLock(enabled: boolean): WakeLockStatus {
   const supported = typeof navigator !== 'undefined' && 'wakeLock' in navigator;
@@ -31,8 +32,10 @@ export function useWakeLock(enabled: boolean): WakeLockStatus {
           sentinel = null;
           if (!cancelled) setStatus('inactive');
         });
-      } catch {
-        setStatus('inactive'); // e.g. low battery mode; try again on next visibility change
+      } catch (e) {
+        // NotAllowedError: refused by the page's host (permissions policy) or low battery mode.
+        // Either way, try again on the next visibility change.
+        setStatus((e as DOMException)?.name === 'NotAllowedError' ? 'blocked' : 'inactive');
       }
     }
 

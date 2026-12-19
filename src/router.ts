@@ -1,5 +1,7 @@
-// Minimal hash router. Hash routes work offline and from the home screen
-// without any server rewrite rules.
+// Minimal router. The current route lives in memory, and is mirrored to the
+// URL hash where the host allows it (back button and reload in a normal browser
+// or installed app). Inside embedded viewers that block hash changes, the
+// in-memory route alone keeps navigation working.
 import { useEffect, useState } from 'react';
 
 export type Route =
@@ -22,27 +24,71 @@ export function parseHash(hash: string): Route {
   return { name: 'programs' };
 }
 
-/** Query params after `?` in the hash, e.g. #/program/x/exercise/new?section=mobility */
+function readHash(): string {
+  try {
+    return window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : '/';
+  } catch {
+    return '/';
+  }
+}
+
+/** Current path, e.g. "/program/abc/exercise/new?section=mobility". */
+let currentPath = readHash();
+const listeners = new Set<() => void>();
+
+function setPath(path: string) {
+  if (path === currentPath) return;
+  currentPath = path;
+  listeners.forEach((l) => l());
+}
+
+/** Query params of the current path, e.g. ?section=mobility */
 export function hashQuery(): URLSearchParams {
-  const q = window.location.hash.split('?')[1];
-  return new URLSearchParams(q ?? '');
+  return new URLSearchParams(currentPath.split('?')[1] ?? '');
 }
 
 export function navigate(path: string, { replace = false } = {}): void {
-  const hash = `#${path}`;
-  if (replace) window.location.replace(hash);
-  else window.location.hash = hash;
+  setPath(path);
+  try {
+    const hash = `#${path}`;
+    if (replace) window.history.replaceState(null, '', hash);
+    else if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+  } catch {
+    // The host doesn't allow changing the URL; the in-memory route still works.
+  }
+}
+
+if (typeof window !== 'undefined') {
+  // Back/forward buttons and typed URLs.
+  const sync = () => {
+    const fromUrl = readHash();
+    if (window.location.hash.startsWith('#/') || fromUrl === '/') setPath(fromUrl);
+  };
+  window.addEventListener('popstate', sync);
+  window.addEventListener('hashchange', sync);
+
+  // In-app links (<a href="#/...">) go through navigate(), not the browser.
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element | null)?.closest?.('a[href^="#/"]');
+    if (!a) return;
+    e.preventDefault();
+    navigate(a.getAttribute('href')!.slice(1));
+  });
 }
 
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseHash(window.location.hash));
+  const [path, setLocal] = useState(currentPath);
   useEffect(() => {
     const onChange = () => {
-      setRoute(parseHash(window.location.hash));
+      setLocal(currentPath);
       window.scrollTo(0, 0);
     };
-    window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
+    listeners.add(onChange);
+    onChange();
+    return () => {
+      listeners.delete(onChange);
+    };
   }, []);
-  return route;
+  return parseHash(`#${path}`);
 }
