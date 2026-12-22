@@ -6,6 +6,7 @@ import ExerciseEditorScreen from './screens/ExerciseEditorScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import WorkoutScreen from './screens/WorkoutScreen';
 import CalendarScreen from './screens/CalendarScreen';
+import ReportsScreen from './screens/ReportsScreen';
 import SessionDetailScreen from './screens/SessionDetailScreen';
 
 export default function App() {
@@ -34,6 +35,8 @@ function Screen() {
       return <WorkoutScreen key={route.sessionId} sessionId={route.sessionId} />;
     case 'calendar':
       return <CalendarScreen />;
+    case 'reports':
+      return <ReportsScreen />;
     case 'session':
       return <SessionDetailScreen key={route.sessionId} sessionId={route.sessionId} />;
     case 'settings':

@@ -94,6 +94,9 @@ export default function ProgramsScreen() {
         wide
         actions={
           <>
+            <a className="icon-btn" href="#/reports" aria-label="Reports">
+              <ReportsIcon />
+            </a>
             <a className="icon-btn" href="#/calendar" aria-label="Calendar">
               <CalendarIcon />
             </a>
@@ -213,6 +216,14 @@ export default function ProgramsScreen() {
         )}
       </main>
     </>
+  );
+}
+
+function ReportsIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />
+    </svg>
   );
 }
 

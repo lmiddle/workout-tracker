@@ -20,6 +20,7 @@ npm run build    # production build in dist/
 - `src/workout/session.ts`: workout-mode logic (sets, skips, timestamp-based timers)
 - `src/workout/wakeLock.ts`, `alerts.ts`: keep screen on; beep/vibrate at timer end
 - `src/history/`: calendar, weekly counts, streak and formatting helpers
+- `src/reports/`: weekly/monthly report math and the SVG charts
 - `src/router.ts`: tiny hash router (works offline / from the home screen)
 
 ## Progress (spec §13 build order)
@@ -29,6 +30,6 @@ npm run build    # production build in dist/
 - [x] 3. Prefill from last session
 - [x] 4. Session saving, calendar, home summary
 - [x] 5. Notes and pain tracking
-- [ ] 6. Weekly and monthly reports
+- [x] 6. Weekly and monthly reports
 - [ ] 7. Export/import, PWA install polish
 - [ ] 8. v2 items
