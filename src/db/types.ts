@@ -162,6 +162,8 @@ export interface Settings {
   weightUnit: WeightUnit;
   /** 0 = Sunday, 1 = Monday */
   weekStartsOn: 0 | 1;
+  /** When the last backup was exported or copied, for the reminder. */
+  lastBackupAt: number | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -169,4 +171,5 @@ export const DEFAULT_SETTINGS: Settings = {
   weeklyGoal: 3,
   weightUnit: 'lb',
   weekStartsOn: 1,
+  lastBackupAt: null,
 };

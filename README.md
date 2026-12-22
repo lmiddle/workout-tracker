@@ -21,6 +21,8 @@ npm run build    # production build in dist/
 - `src/workout/wakeLock.ts`, `alerts.ts`: keep screen on; beep/vibrate at timer end
 - `src/history/`: calendar, weekly counts, streak and formatting helpers
 - `src/reports/`: weekly/monthly report math and the SVG charts
+- `src/backup/`: JSON backup and restore, CSV history export
+- `src/pwa.ts`, `public/`, the `workout-sw` plugin in `vite.config.ts`: install and offline support
 - `src/router.ts`: tiny hash router (works offline / from the home screen)
 
 ## Progress (spec §13 build order)
@@ -31,5 +33,13 @@ npm run build    # production build in dist/
 - [x] 4. Session saving, calendar, home summary
 - [x] 5. Notes and pain tracking
 - [x] 6. Weekly and monthly reports
-- [ ] 7. Export/import, PWA install polish
+- [x] 7. Export/import, PWA install polish
 - [ ] 8. v2 items
+
+## Installing on a phone
+
+`npm run build` writes the finished app to `dist/`. To install it, put the contents of
+`dist/` on any static web host that serves over https (for example GitHub Pages or
+Netlify), open that address on the phone, and use "Add to Home Screen". The app then
+works offline. Inside an embedded viewer the app still runs, but it can't install,
+work offline or download files; use "Copy backup text" there instead.

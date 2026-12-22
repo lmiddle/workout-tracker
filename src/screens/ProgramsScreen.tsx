@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Header from '../components/Header';
 import SummaryCard from '../components/SummaryCard';
+import { daysSinceBackup, needsBackupReminder } from '../backup/files';
 import { summarize, type Summary } from '../history/dates';
 import { confirmDialog, promptDialog } from '../components/dialogs';
 import type { Program, Session } from '../db/types';
@@ -25,12 +26,14 @@ export default function ProgramsScreen() {
   const [showArchived, setShowArchived] = useState(false);
   const [unfinished, setUnfinished] = useState<Session | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [remindBackup, setRemindBackup] = useState<number | null | false>(false);
 
   const reload = useCallback(async () => {
     setPrograms(await listPrograms());
     setUnfinished((await getInProgressSession()) ?? null);
     const [done, settings] = await Promise.all([listCompletedSessions(), getSettings()]);
     setSummary(summarize(done, Date.now(), settings.weeklyGoal, settings.weekStartsOn));
+    setRemindBackup(needsBackupReminder(settings.lastBackupAt, done.length) ? daysSinceBackup(settings.lastBackupAt) : false);
   }, []);
   useEffect(() => {
     void reload();
@@ -134,6 +137,15 @@ export default function ProgramsScreen() {
         )}
 
         {summary && <SummaryCard summary={summary} />}
+        {remindBackup !== false && (
+          <a className="backup-reminder" href="#/settings">
+            <span aria-hidden>⤓</span>
+            <span>
+              <strong>Back up your workouts.</strong>{' '}
+              {remindBackup === null ? 'You haven’t made a backup yet.' : `Your last backup was ${remindBackup} days ago.`} Tap to open Backup.
+            </span>
+          </a>
+        )}
 
         <h2 className="list-heading">Programs</h2>
 

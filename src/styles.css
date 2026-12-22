@@ -1300,3 +1300,55 @@ textarea {
 .report-card {
   padding: 14px;
 }
+
+/* ---------- Backup ---------- */
+.backup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.backup .section-title {
+  margin: 8px 0 0;
+}
+.backup .muted.small {
+  margin: 0 0 4px;
+}
+.backup-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 0.92rem;
+}
+.backup-text {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+.backup-paste {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.backup-reminder {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(255, 196, 107, 0.1);
+  border: 1px solid rgba(255, 196, 107, 0.4);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.92rem;
+}
+.backup-reminder > span:first-child {
+  color: var(--timed);
+  font-weight: 800;
+}
+.dialog-message {
+  white-space: pre-line;
+}

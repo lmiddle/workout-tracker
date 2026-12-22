@@ -51,6 +51,11 @@ export function getDB(): Promise<IDBPDatabase<WorkoutDB>> {
           db.createObjectStore('settings', { keyPath: 'key' });
         }
       },
+      // Another tab is upgrading or deleting the database: let go so it isn't stuck.
+      blocking() {
+        void dbPromise?.then((db) => db.close());
+        dbPromise = null;
+      },
     });
   }
   return dbPromise;
@@ -218,4 +223,52 @@ export async function getHistoryForProgram(program: Program): Promise<Map<string
 export async function listCompletedSessions(): Promise<Session[]> {
   const all = await (await getDB()).getAllFromIndex('sessions', 'by_status', 'completed');
   return all.sort((a, b) => b.startedAt - a.startedAt);
+}
+
+// ---------------------------------------------------------------------------
+// Backup (spec 10)
+// ---------------------------------------------------------------------------
+
+export interface AllData {
+  programs: Program[];
+  sessions: Session[];
+  settings: Settings;
+}
+
+export async function exportAll(): Promise<AllData> {
+  const db = await getDB();
+  const [programs, sessions, settings] = await Promise.all([db.getAll('programs'), db.getAll('sessions'), getSettings()]);
+  return { programs, sessions, settings };
+}
+
+/**
+ * Write a backup into the database in one transaction, so a failure leaves the
+ * data as it was. "replace" clears everything first and takes the backup's
+ * settings; "merge" adds the backup's records (same id: the backup's copy wins)
+ * and keeps this device's settings.
+ */
+export async function importAll(data: AllData, mode: 'replace' | 'merge'): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction(['programs', 'sessions', 'settings'], 'readwrite');
+  const programs = tx.objectStore('programs');
+  const sessions = tx.objectStore('sessions');
+  const settings = tx.objectStore('settings');
+  if (mode === 'replace') {
+    await Promise.all([programs.clear(), sessions.clear()]);
+    await settings.put({ ...DEFAULT_SETTINGS, ...data.settings, key: 'app' });
+  } else {
+    // Merged programs go after this device's own, in the backup's order.
+    const existing = await programs.getAll();
+    const ids = new Set(existing.map((p) => p.id));
+    let next = existing.reduce((m, p) => Math.max(m, p.position + 1), 0);
+    data = {
+      ...data,
+      programs: [...data.programs]
+        .sort((a, b) => a.position - b.position)
+        .map((p) => (ids.has(p.id) ? { ...p, position: existing.find((e) => e.id === p.id)!.position } : { ...p, position: next++ })),
+    };
+  }
+  for (const p of data.programs) void programs.put(p);
+  for (const s of data.sessions) void sessions.put(s);
+  await tx.done;
 }

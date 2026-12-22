@@ -3,6 +3,8 @@ import Header from '../components/Header';
 import NumberField from '../components/NumberField';
 import type { Settings, WeightUnit } from '../db/types';
 import { getSettings, saveSettings } from '../db/db';
+import BackupSection from './BackupSection';
+import InstallSection from './InstallSection';
 
 export default function SettingsScreen() {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -65,6 +67,9 @@ export default function SettingsScreen() {
             if (v !== null && Number.isInteger(v) && v >= 1 && v <= 14) void update({ weeklyGoal: v });
           }}
         />
+
+        <BackupSection settings={settings} onSettings={setSettings} />
+        <InstallSection />
       </main>
     </>
   );
