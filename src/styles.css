@@ -809,3 +809,22 @@ textarea {
 .dialog-buttons-stack {
   grid-template-columns: 1fr;
 }
+
+/* ---------- Last time ---------- */
+.last-time {
+  color: var(--weighted);
+  font-size: 0.92rem;
+}
+.set-editor-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.set-last {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  font-size: 0.92rem;
+  color: var(--weighted);
+}

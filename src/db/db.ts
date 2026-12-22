@@ -1,9 +1,9 @@
 // IndexedDB storage (spec 10). All data stays on the device.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Program, Session, Settings } from './types';
+import type { LastPerformance, Program, Session, Settings } from './types';
 import { DEFAULT_SETTINGS } from './types';
-import { duplicateProgram, newProgram } from './model';
+import { duplicateProgram, historyKey, newProgram } from './model';
 
 export const DB_NAME = 'workout-tracker';
 export const DB_VERSION = 1;
@@ -168,4 +168,38 @@ export async function deleteSession(id: string): Promise<void> {
 export async function getInProgressSession(): Promise<Session | undefined> {
   const all = await (await getDB()).getAllFromIndex('sessions', 'by_status', 'in_progress');
   return all.sort((a, b) => b.startedAt - a.startedAt)[0];
+}
+
+/**
+ * The most recent completed session in which this exercise (same id AND type)
+ * had at least one done set. Weighted and timed history never mix (spec 3).
+ */
+export async function getLastPerformance(key: string): Promise<LastPerformance | null> {
+  const sessions = await (await getDB()).getAllFromIndex('sessions', 'by_historyKey', key);
+  const completed = sessions
+    .filter((s) => s.status === 'completed')
+    .sort((a, b) => (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt));
+  for (const s of completed) {
+    for (const x of s.exercises) {
+      if (x.skipped || historyKey(x.exercise.id, x.exercise.type) !== key) continue;
+      const done = x.sets.filter((set) => set.status === 'done');
+      if (done.length) return { sessionId: s.id, date: s.startedAt, exercise: x.exercise, sets: done };
+    }
+  }
+  return null;
+}
+
+/** Last performance for every exercise in a program, keyed by historyKey. */
+export async function getHistoryForProgram(program: Program): Promise<Map<string, LastPerformance>> {
+  const keys = new Set(
+    [...program.sections.mobility, ...program.sections.workout].map((e) => historyKey(e.id, e.type)),
+  );
+  const map = new Map<string, LastPerformance>();
+  await Promise.all(
+    [...keys].map(async (k) => {
+      const last = await getLastPerformance(k);
+      if (last) map.set(k, last);
+    }),
+  );
+  return map;
 }

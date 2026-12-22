@@ -1,7 +1,7 @@
 // Workout-mode logic (spec 5). Pure functions: each takes a Session and returns
 // a new one, so the screen can save after every change and tests stay simple.
 
-import type { Exercise, LoggedSet, Program, SectionKey, Session, SessionExercise, TimerState } from '../db/types';
+import type { Exercise, LastPerformance, LoggedSet, Program, SectionKey, Session, SessionExercise, TimerState } from '../db/types';
 import { SECTION_ORDER } from '../db/types';
 import { historyKey, newId } from '../db/model';
 
@@ -22,17 +22,52 @@ export function plannedSet(e: Exercise): LoggedSet {
       };
 }
 
-export function startSession(program: Program, now = Date.now()): Session {
+/** Did the targets for this exercise's type change in the program since `then`? */
+function targetsChanged(now: Exercise, then: Exercise): boolean {
+  return now.type === 'weighted'
+    ? now.targetWeight !== then.targetWeight || now.targetReps !== then.targetReps
+    : now.targetDurationSeconds !== then.targetDurationSeconds;
+}
+
+/**
+ * Planned sets for an exercise (spec 6). Each set copies the same-numbered set
+ * from last time; extra sets copy last time's final set. Falls back to the
+ * program's targets when there's no history, or when the targets were changed
+ * in the program since then (a deliberate edit should win).
+ */
+export function prefillSets(e: Exercise, last: LastPerformance | null): LoggedSet[] {
+  const usable = last && last.exercise.type === e.type && last.sets.length > 0 && !targetsChanged(e, last.exercise);
+  return Array.from({ length: e.sets }, (_, i) => {
+    if (!usable) return plannedSet(e);
+    const from = last.sets[Math.min(i, last.sets.length - 1)];
+    if (from.kind === 'weighted') {
+      return { kind: 'weighted', status: 'pending', weight: from.weight, reps: from.reps, completedAt: null };
+    }
+    // Timed: repeat the hold you planned last time; what you actually held shows as reference.
+    return { kind: 'timed', status: 'pending', targetSeconds: from.targetSeconds, durationSeconds: null, completedAt: null };
+  });
+}
+
+/** `history` maps historyKey -> last performance (missing = never done). */
+export function startSession(
+  program: Program,
+  now = Date.now(),
+  history: ReadonlyMap<string, LastPerformance> = new Map(),
+): Session {
   const exercises: SessionExercise[] = SECTION_ORDER.flatMap((section) =>
-    program.sections[section].map((e) => ({
+    program.sections[section].map((e) => {
+      const last = history.get(historyKey(e.id, e.type)) ?? null;
+      return {
       exercise: structuredClone(e),
       section,
-      sets: Array.from({ length: e.sets }, () => plannedSet(e)),
+      sets: prefillSets(e, last),
+      lastTime: last,
       skipped: false,
       painText: '',
       painLevel: null,
       feltGood: '',
-    })),
+      };
+    }),
   );
   return {
     id: newId(),
@@ -103,13 +138,33 @@ function startRest(session: Session, exIndex: number, at: number): Session {
 
 /** Change the values of a set (before or after confirming it). */
 export function updateSet(session: Session, exIndex: number, setIndex: number, patch: Partial<LoggedSet>): Session {
-  return mapSet(session, exIndex, setIndex, (s) => ({ ...s, ...patch }) as LoggedSet);
+  return mapSet(session, exIndex, setIndex, (s) => ({ ...s, ...patch, touched: true }) as LoggedSet);
+}
+
+/**
+ * After a set you changed is confirmed, later sets you haven't touched take the
+ * same values: bump the weight on set 1 and sets 2 and 3 follow.
+ */
+function carryForward(session: Session, exIndex: number, setIndex: number): Session {
+  const done = session.exercises[exIndex].sets[setIndex];
+  if (!done.touched) return session;
+  return mapExercise(session, exIndex, (x) => ({
+    ...x,
+    sets: x.sets.map((s, i) => {
+      if (i <= setIndex || s.status !== 'pending' || s.touched || s.kind !== done.kind) return s;
+      return done.kind === 'weighted' && s.kind === 'weighted'
+        ? { ...s, weight: done.weight, reps: done.reps }
+        : done.kind === 'timed' && s.kind === 'timed'
+          ? { ...s, targetSeconds: done.targetSeconds }
+          : s;
+    }),
+  }));
 }
 
 /** Confirm a weighted set as-is and start the rest timer. */
 export function completeWeightedSet(session: Session, exIndex: number, setIndex: number, now = Date.now()): Session {
   const next = mapSet(session, exIndex, setIndex, (s) => ({ ...s, status: 'done', completedAt: now }));
-  return startRest(next, exIndex, now);
+  return startRest(carryForward(next, exIndex, setIndex), exIndex, now);
 }
 
 /** Put a done or skipped set back to pending. */
@@ -172,7 +227,7 @@ function finishHold(session: Session, heldSeconds: number, at: number): Session 
     durationSeconds: Math.max(0, Math.round(heldSeconds)),
     completedAt: at,
   }));
-  return startRest(next, t.exerciseIndex, at);
+  return startRest(carryForward(next, t.exerciseIndex, t.setIndex), t.exerciseIndex, at);
 }
 
 /** Stop a hold early and record the time actually held. During get-ready, cancels instead. */

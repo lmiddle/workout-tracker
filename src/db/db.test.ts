@@ -63,3 +63,35 @@ describe('sessions store', () => {
     expect((await getSession(done.id))?.status).toBe('completed');
   });
 });
+
+describe('getLastPerformance', () => {
+  it('finds the most recent completed session with done sets, per exercise and type', async () => {
+    const { saveSession, getLastPerformance, saveProgram } = await import('./db');
+    const { startSession, finishSession, completeWeightedSet, setExerciseSkipped } = await import('../workout/session');
+    const { newExercise, upsertExercise, historyKey } = await import('./model');
+
+    const p0 = await createProgram('Legs');
+    const ex = { ...newExercise('weighted', 'Squat'), sets: 1, targetWeight: 100 };
+    const p = upsertExercise(p0, 'workout', ex);
+    await saveProgram(p);
+    const key = historyKey(ex.id, 'weighted');
+
+    expect(await getLastPerformance(key)).toBeNull();
+
+    // Older session: done at 100
+    let a = completeWeightedSet(startSession(p, 1000), 0, 0, 1100);
+    await saveSession(finishSession(a, 1200));
+    // Newer session: exercise skipped -> must be ignored
+    let b = setExerciseSkipped(startSession(p, 2000), 0, true);
+    await saveSession(finishSession(b, 2100));
+    // In-progress session -> ignored
+    await saveSession(completeWeightedSet(startSession(p, 3000), 0, 0, 3100));
+
+    const last = await getLastPerformance(key);
+    expect(last?.sessionId).toBe(a.id);
+    expect(last?.sets).toHaveLength(1);
+
+    // Timed history for the same exercise id is separate
+    expect(await getLastPerformance(historyKey(ex.id, 'timed'))).toBeNull();
+  });
+});

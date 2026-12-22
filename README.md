@@ -25,7 +25,7 @@ npm run build    # production build in dist/
 
 - [x] 1. Data model, program builder, two-section structure
 - [x] 2. Workout mode (weighted + timed, timers, Wake Lock)
-- [ ] 3. Prefill from last session
+- [x] 3. Prefill from last session
 - [ ] 4. Session saving, calendar, home summary
 - [ ] 5. Notes and pain tracking
 - [ ] 6. Weekly and monthly reports

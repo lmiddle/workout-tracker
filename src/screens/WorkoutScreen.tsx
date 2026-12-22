@@ -188,6 +188,11 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
             Target: {describeExercise(x.exercise, unit)}
             {x.exercise.restSeconds > 0 && ` · rest ${formatSeconds(x.exercise.restSeconds)}`}
           </p>
+          {x.lastTime && (
+            <p className="last-time">
+              Last time · {shortDate(x.lastTime.date)}: {x.lastTime.sets.map((s) => lastSetText(s, unit)).join(' · ')}
+            </p>
+          )}
           {x.exercise.notes && <p className="muted small exercise-notes">{x.exercise.notes}</p>}
         </div>
 
@@ -205,6 +210,7 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
                 <li key={i}>
                   <SetEditor
                     index={i}
+                    lastSet={x.lastTime?.sets[i] ?? null}
                     set={s}
                     exercise={x}
                     unit={unit}
@@ -322,6 +328,17 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
   );
 }
 
+function shortDate(ms: number): string {
+  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** "135 lb × 8", "BW × 12", or for a hold "0:25 of 0:30" (or just "0:30" when fully held). */
+function lastSetText(s: LoggedSet, unit: string): string {
+  if (s.kind === 'weighted') return `${s.weight === null ? 'BW' : `${s.weight} ${unit}`} × ${s.reps}`;
+  const held = s.durationSeconds ?? 0;
+  return held < s.targetSeconds ? `${formatSeconds(held)} of ${formatSeconds(s.targetSeconds)}` : formatSeconds(held);
+}
+
 function setSummary(s: LoggedSet, unit: string): string {
   if (s.kind === 'weighted') {
     return `${s.weight === null ? 'BW' : `${s.weight} ${unit}`} × ${s.reps}`;
@@ -333,6 +350,8 @@ function setSummary(s: LoggedSet, unit: string): string {
 
 interface SetEditorProps {
   index: number;
+  /** The same-numbered set from last time, if there was one. */
+  lastSet: LoggedSet | null;
   set: LoggedSet;
   exercise: SessionExercise;
   unit: WeightUnit;
@@ -350,7 +369,12 @@ interface SetEditorProps {
 
 function SetEditor(p: SetEditorProps) {
   const { set, index, unit, timer, now } = p;
-  const title = <div className="set-editor-title">Set {index + 1}</div>;
+  const title = (
+    <div className="set-editor-title">
+      <span>Set {index + 1}</span>
+      {p.lastSet && <span className="set-last">last time: {lastSetText(p.lastSet, unit)}</span>}
+    </div>
+  );
 
   if (set.status === 'skipped') {
     return (

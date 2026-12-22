@@ -74,6 +74,8 @@ export interface WeightedSet {
   weight: number | null;
   reps: number;
   completedAt: number | null;
+  /** The user changed this set's values during the session (not just the prefill). */
+  touched?: boolean;
 }
 
 export interface TimedSet {
@@ -84,15 +86,30 @@ export interface TimedSet {
   /** Actual seconds held (can be less than target if stopped early). null until done. */
   durationSeconds: number | null;
   completedAt: number | null;
+  /** The user changed this set's values during the session (not just the prefill). */
+  touched?: boolean;
 }
 
 export type LoggedSet = WeightedSet | TimedSet;
+
+/** What was logged for an exercise (same id and type) in the most recent completed session. */
+export interface LastPerformance {
+  sessionId: string;
+  /** When that session started. */
+  date: number;
+  /** The exercise as it was in that session, including its targets then. */
+  exercise: Exercise;
+  /** Only the sets that were done. */
+  sets: LoggedSet[];
+}
 
 export interface SessionExercise {
   /** Snapshot of the exercise as it was when the session started. */
   exercise: Exercise;
   section: SectionKey;
   sets: LoggedSet[];
+  /** "Last time" reference, captured when the session started. Absent on sessions from before step 3. */
+  lastTime?: LastPerformance | null;
   skipped: boolean;
   painText: string;
   /** 0-10, null if not recorded */

@@ -1,4 +1,4 @@
-import { deleteSession, getInProgressSession, getProgram, saveSession } from '../db/db';
+import { deleteSession, getHistoryForProgram, getInProgressSession, getProgram, saveSession } from '../db/db';
 import { navigate } from '../router';
 import { alertDialog, chooseDialog } from '../components/dialogs';
 import { unlockAudio } from './alerts';
@@ -31,7 +31,7 @@ export async function startWorkout(programId: string): Promise<void> {
     await alertDialog('Add at least one exercise to this program first.');
     return;
   }
-  const session = startSession(program);
+  const session = startSession(program, Date.now(), await getHistoryForProgram(program));
   await saveSession(session);
   navigate(`/workout/${session.id}`);
 }
