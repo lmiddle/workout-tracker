@@ -89,6 +89,7 @@ describe('getLastPerformance', () => {
 
     const last = await getLastPerformance(key);
     expect(last?.sessionId).toBe(a.id);
+    expect(last).toMatchObject({ painText: '', painLevel: null, feltGood: '' });
     expect(last?.sets).toHaveLength(1);
 
     // Timed history for the same exercise id is separate

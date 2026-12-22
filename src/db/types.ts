@@ -101,6 +101,10 @@ export interface LastPerformance {
   exercise: Exercise;
   /** Only the sets that were done. */
   sets: LoggedSet[];
+  /** Notes from that session (absent on records from before step 5). */
+  painText?: string;
+  painLevel?: number | null;
+  feltGood?: string;
 }
 
 export interface SessionExercise {

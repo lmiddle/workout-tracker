@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Header from '../components/Header';
 import Stepper from '../components/Stepper';
 import { confirmDialog } from '../components/dialogs';
+import ExerciseNotes from '../components/ExerciseNotes';
 import type { LoggedSet, Session, SessionExercise, TimerState, WeightUnit } from '../db/types';
 import { SECTION_LABELS } from '../db/types';
 import { getSession, getSettings, saveSession } from '../db/db';
@@ -23,7 +24,9 @@ import {
   reopenSet,
   sectionProgress,
   sessionStats,
+  setExerciseNotes,
   setExerciseSkipped,
+  setSessionNote,
   skipRest,
   skipSet,
   startTimedSet,
@@ -112,7 +115,9 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
     );
   }
 
-  if (session.status === 'completed') return <WorkoutSummary session={session} />;
+  if (session.status === 'completed') {
+    return <WorkoutSummary session={session} onNote={(note) => commit(setSessionNote(session, note))} />;
+  }
 
   const exIndex = session.currentIndex;
   const x = session.exercises[exIndex];
@@ -192,6 +197,14 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
           {x.lastTime && (
             <p className="last-time">
               Last time · {shortDate(x.lastTime.date)}: {x.lastTime.sets.map((s) => formatDoneSet(s, unit)).join(' · ')}
+            </p>
+          )}
+          {x.lastTime && (x.lastTime.painText?.trim() || (x.lastTime.painLevel ?? null) !== null) && (
+            <p className="last-pain">
+              <strong>
+                Last time: hurt{(x.lastTime.painLevel ?? null) !== null ? ` ${x.lastTime.painLevel}/10` : ''}
+              </strong>
+              {x.lastTime.painText?.trim() && ` · “${x.lastTime.painText.trim()}”`}
             </p>
           )}
           {x.exercise.notes && <p className="muted small exercise-notes">{x.exercise.notes}</p>}
@@ -279,6 +292,12 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
             </button>
           )}
         </div>
+
+        <ExerciseNotes
+          key={exIndex}
+          notes={x}
+          onChange={(patch) => commit(setExerciseNotes(session, exIndex, patch))}
+        />
 
         {!isLast && (
           <button className="btn btn-ghost btn-block" disabled={holding} onClick={handleFinish}>
@@ -505,7 +524,7 @@ function SetEditor(p: SetEditorProps) {
   );
 }
 
-function WorkoutSummary({ session }: { session: Session }) {
+function WorkoutSummary({ session, onNote }: { session: Session; onNote: (note: string) => void }) {
   const stats = sessionStats(session);
   const minutes = session.finishedAt ? Math.round((session.finishedAt - session.startedAt) / 60000) : 0;
   return (
@@ -533,6 +552,16 @@ function WorkoutSummary({ session }: { session: Session }) {
             <span className="stat-label">exercises</span>
           </div>
         </div>
+        <label className="field session-note">
+          <span className="field-label">How did it go? (session note)</span>
+          <textarea
+            rows={3}
+            value={session.note}
+            placeholder="Energy, sleep, anything worth remembering"
+            onChange={(e) => onNote(e.target.value)}
+          />
+        </label>
+        <p className="muted small">You can add or change notes later from the calendar.</p>
         <button className="btn btn-primary btn-block" onClick={() => navigate('/')}>
           Done
         </button>

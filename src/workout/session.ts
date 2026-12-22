@@ -318,3 +318,22 @@ export function sessionStats(session: Session): { doneSets: number; totalSets: n
   }
   return { doneSets, totalSets, exercisesDone };
 }
+
+// ---------------------------------------------------------------------------
+// Notes (spec 7)
+// ---------------------------------------------------------------------------
+
+export type ExerciseNotes = Pick<SessionExercise, 'painText' | 'painLevel' | 'feltGood'>;
+
+export function setExerciseNotes(session: Session, exIndex: number, patch: Partial<ExerciseNotes>): Session {
+  return mapExercise(session, exIndex, (x) => ({ ...x, ...patch }));
+}
+
+export function setSessionNote(session: Session, note: string): Session {
+  return { ...session, note };
+}
+
+/** True when the exercise has any pain or felt-good note. */
+export function hasNotes(n: Partial<ExerciseNotes>): boolean {
+  return Boolean(n.painText?.trim() || n.feltGood?.trim() || (n.painLevel !== null && n.painLevel !== undefined));
+}

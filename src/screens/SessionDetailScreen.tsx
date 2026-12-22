@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import Header from '../components/Header';
 import { confirmDialog } from '../components/dialogs';
+import ExerciseNotes from '../components/ExerciseNotes';
 import type { Session, WeightUnit } from '../db/types';
 import { SECTION_LABELS, SECTION_ORDER } from '../db/types';
-import { deleteSession, getSession, getSettings } from '../db/db';
+import { deleteSession, getSession, getSettings, saveSession } from '../db/db';
+import { setExerciseNotes, setSessionNote } from '../workout/session';
 import { dayKey, durationMinutes } from '../history/dates';
 import { formatDoneSet, longDate, timeOfDay } from '../history/format';
 import { navigate } from '../router';
@@ -32,6 +34,12 @@ export default function SessionDetailScreen({ sessionId }: { sessionId: string }
   }
 
   const mins = durationMinutes(session);
+  const update = (next: Session) => {
+    setSession(next);
+    void saveSession(next);
+  };
+  // Index into session.exercises, which the per-section lists below are filtered from.
+  const indexOf = (x: Session['exercises'][number]) => session.exercises.indexOf(x);
   const doneSets = session.exercises.reduce((n, x) => n + x.sets.filter((s) => s.status === 'done').length, 0);
 
   async function handleDelete() {
@@ -72,12 +80,15 @@ export default function SessionDetailScreen({ sessionId }: { sessionId: string }
           </div>
         </div>
 
-        {session.note && (
-          <div className="card detail-note">
-            <span className="field-label">Session note</span>
-            <p>{session.note}</p>
-          </div>
-        )}
+        <label className="field session-note">
+          <span className="field-label">Session note</span>
+          <textarea
+            rows={3}
+            value={session.note}
+            placeholder="How did it go?"
+            onChange={(e) => update(setSessionNote(session, e.target.value))}
+          />
+        </label>
 
         {SECTION_ORDER.map((section) => {
           const list = session.exercises.filter((x) => x.section === section);
@@ -104,20 +115,26 @@ export default function SessionDetailScreen({ sessionId }: { sessionId: string }
                         ))}
                       </ol>
                     )}
-                    {(x.painText || x.painLevel !== null || x.feltGood) && (
+                    {(x.painText.trim() || x.painLevel !== null || x.feltGood.trim()) && (
                       <div className="detail-notes small">
-                        {(x.painText || x.painLevel !== null) && (
+                        {(x.painText.trim() || x.painLevel !== null) && (
                           <p>
-                            <strong>Hurt{x.painLevel !== null ? ` (${x.painLevel}/10)` : ''}:</strong> {x.painText || '—'}
+                            <strong>Hurt{x.painLevel !== null ? ` (${x.painLevel}/10)` : ''}:</strong> {x.painText.trim() || '—'}
                           </p>
                         )}
-                        {x.feltGood && (
+                        {x.feltGood.trim() && (
                           <p>
                             <strong>Felt good:</strong> {x.feltGood}
                           </p>
                         )}
                       </div>
                     )}
+                    <div className="detail-notes-edit">
+                      <ExerciseNotesEditButton
+                        x={x}
+                        onChange={(patch) => update(setExerciseNotes(session, indexOf(x), patch))}
+                      />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -129,6 +146,33 @@ export default function SessionDetailScreen({ sessionId }: { sessionId: string }
           Delete workout
         </button>
       </main>
+    </>
+  );
+}
+
+/** Notes stay out of the way on this screen until you choose to edit them. */
+function ExerciseNotesEditButton({
+  x,
+  onChange,
+}: {
+  x: Session['exercises'][number];
+  onChange: Parameters<typeof ExerciseNotes>[0]['onChange'];
+}) {
+  const [editing, setEditing] = useState(false);
+  if (!editing) {
+    const has = x.painText.trim() || x.painLevel !== null || x.feltGood.trim();
+    return (
+      <button className="btn btn-link btn-left" onClick={() => setEditing(true)}>
+        {has ? 'Edit notes' : '+ Add notes'}
+      </button>
+    );
+  }
+  return (
+    <>
+      <ExerciseNotes notes={x} onChange={onChange} defaultOpen />
+      <button className="btn btn-small btn-block" onClick={() => setEditing(false)}>
+        Done
+      </button>
     </>
   );
 }

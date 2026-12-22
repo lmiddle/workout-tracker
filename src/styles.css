@@ -1025,3 +1025,69 @@ textarea {
 .detail-notes p {
   margin: 8px 0 0;
 }
+
+/* ---------- Notes & pain ---------- */
+.notes-toggle {
+  justify-content: flex-start;
+  font-weight: 500;
+  color: var(--muted);
+}
+.notes-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.pain-scale {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 4px;
+}
+.pain-chip {
+  /* green (0) -> amber -> red (10) */
+  --hue: calc(140 - var(--pain) * 14);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: hsl(var(--hue) 45% 22%);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pain-chip.active {
+  background: hsl(var(--hue) 70% 50%);
+  color: #111;
+  box-shadow: 0 0 0 2px var(--text);
+}
+.last-pain {
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 107, 107, 0.12);
+  border-left: 3px solid var(--danger);
+  font-size: 0.92rem;
+}
+.session-note textarea {
+  min-height: 80px;
+}
+.btn-left {
+  justify-content: flex-start;
+  padding-left: 0;
+  min-height: 40px;
+}
+.detail-notes-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.detail-notes-edit .notes-panel {
+  padding: 0;
+  border: 0;
+}

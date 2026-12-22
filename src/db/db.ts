@@ -183,7 +183,17 @@ export async function getLastPerformance(key: string): Promise<LastPerformance |
     for (const x of s.exercises) {
       if (x.skipped || historyKey(x.exercise.id, x.exercise.type) !== key) continue;
       const done = x.sets.filter((set) => set.status === 'done');
-      if (done.length) return { sessionId: s.id, date: s.startedAt, exercise: x.exercise, sets: done };
+      if (done.length) {
+        return {
+          sessionId: s.id,
+          date: s.startedAt,
+          exercise: x.exercise,
+          sets: done,
+          painText: x.painText,
+          painLevel: x.painLevel,
+          feltGood: x.feltGood,
+        };
+      }
     }
   }
   return null;

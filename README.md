@@ -28,7 +28,7 @@ npm run build    # production build in dist/
 - [x] 2. Workout mode (weighted + timed, timers, Wake Lock)
 - [x] 3. Prefill from last session
 - [x] 4. Session saving, calendar, home summary
-- [ ] 5. Notes and pain tracking
+- [x] 5. Notes and pain tracking
 - [ ] 6. Weekly and monthly reports
 - [ ] 7. Export/import, PWA install polish
 - [ ] 8. v2 items
