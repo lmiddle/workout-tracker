@@ -9,6 +9,8 @@ export type Route =
   | { name: 'program'; programId: string }
   | { name: 'exercise'; programId: string; exerciseId: string } // exerciseId may be 'new'
   | { name: 'workout'; sessionId: string }
+  | { name: 'calendar' }
+  | { name: 'session'; sessionId: string }
   | { name: 'settings' };
 
 export function parseHash(hash: string): Route {
@@ -20,6 +22,8 @@ export function parseHash(hash: string): Route {
     return { name: 'program', programId: parts[1] };
   }
   if (parts[0] === 'workout' && parts[1]) return { name: 'workout', sessionId: parts[1] };
+  if (parts[0] === 'calendar') return { name: 'calendar' };
+  if (parts[0] === 'session' && parts[1]) return { name: 'session', sessionId: parts[1] };
   if (parts[0] === 'settings') return { name: 'settings' };
   return { name: 'programs' };
 }

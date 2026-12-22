@@ -156,10 +156,13 @@ export interface Settings {
   key: 'app';
   weeklyGoal: number;
   weightUnit: WeightUnit;
+  /** 0 = Sunday, 1 = Monday */
+  weekStartsOn: 0 | 1;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   key: 'app',
   weeklyGoal: 3,
   weightUnit: 'lb',
+  weekStartsOn: 1,
 };

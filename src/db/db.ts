@@ -203,3 +203,9 @@ export async function getHistoryForProgram(program: Program): Promise<Map<string
   );
   return map;
 }
+
+/** Every completed session, newest first. */
+export async function listCompletedSessions(): Promise<Session[]> {
+  const all = await (await getDB()).getAllFromIndex('sessions', 'by_status', 'completed');
+  return all.sort((a, b) => b.startedAt - a.startedAt);
+}

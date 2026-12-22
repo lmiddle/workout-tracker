@@ -5,11 +5,13 @@ interface Props {
   /** Hash path for the back button; omit for no back button. */
   back?: string;
   actions?: ReactNode;
+  /** Room for two header buttons on the right. */
+  wide?: boolean;
 }
 
-export default function Header({ title, back, actions }: Props) {
+export default function Header({ title, back, actions, wide }: Props) {
   return (
-    <header className="header">
+    <header className={`header ${wide ? 'header-wide' : ''}`}>
       {back !== undefined ? (
         <a className="header-back" href={`#${back}`} aria-label="Back">
           ‹

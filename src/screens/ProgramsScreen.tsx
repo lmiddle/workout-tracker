@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Header from '../components/Header';
+import SummaryCard from '../components/SummaryCard';
+import { summarize, type Summary } from '../history/dates';
 import { confirmDialog, promptDialog } from '../components/dialogs';
 import type { Program, Session } from '../db/types';
 import {
@@ -7,6 +9,8 @@ import {
   deleteProgram,
   deleteSession,
   getInProgressSession,
+  getSettings,
+  listCompletedSessions,
   listPrograms,
   reorderPrograms,
   setProgramArchived,
@@ -20,10 +24,13 @@ export default function ProgramsScreen() {
   const [programs, setPrograms] = useState<Program[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [unfinished, setUnfinished] = useState<Session | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(null);
 
   const reload = useCallback(async () => {
     setPrograms(await listPrograms());
     setUnfinished((await getInProgressSession()) ?? null);
+    const [done, settings] = await Promise.all([listCompletedSessions(), getSettings()]);
+    setSummary(summarize(done, Date.now(), settings.weeklyGoal, settings.weekStartsOn));
   }, []);
   useEffect(() => {
     void reload();
@@ -83,11 +90,17 @@ export default function ProgramsScreen() {
   return (
     <>
       <Header
-        title="Programs"
+        title="Workouts"
+        wide
         actions={
-          <a className="icon-btn" href="#/settings" aria-label="Settings">
-            ⚙
-          </a>
+          <>
+            <a className="icon-btn" href="#/calendar" aria-label="Calendar">
+              <CalendarIcon />
+            </a>
+            <a className="icon-btn" href="#/settings" aria-label="Settings">
+              ⚙
+            </a>
+          </>
         }
       />
       <main className="screen">
@@ -116,6 +129,10 @@ export default function ProgramsScreen() {
             </div>
           </div>
         )}
+
+        {summary && <SummaryCard summary={summary} />}
+
+        <h2 className="list-heading">Programs</h2>
 
         {active.length === 0 && (
           <div className="empty">
@@ -196,5 +213,14 @@ export default function ProgramsScreen() {
         )}
       </main>
     </>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </svg>
   );
 }

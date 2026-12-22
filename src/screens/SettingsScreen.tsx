@@ -39,6 +39,24 @@ export default function SettingsScreen() {
           <span className="field-hint">Labels only. Numbers are not converted.</span>
         </div>
 
+        <div className="field">
+          <span className="field-label">Weeks start on</span>
+          <div className="segmented" role="radiogroup" aria-label="Weeks start on">
+            {([1, 0] as const).map((d) => (
+              <button
+                key={d}
+                role="radio"
+                aria-checked={settings.weekStartsOn === d}
+                className={settings.weekStartsOn === d ? 'active' : ''}
+                onClick={() => update({ weekStartsOn: d })}
+              >
+                {d === 1 ? 'Monday' : 'Sunday'}
+              </button>
+            ))}
+          </div>
+          <span className="field-hint">Used for the calendar, weekly counts and streaks.</span>
+        </div>
+
         <NumberField
           label="Weekly workout goal"
           suffix="per week"
