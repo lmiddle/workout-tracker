@@ -79,6 +79,7 @@ export function DialogHost() {
   const [req, setReq] = useState<Request | null>(pending);
   const [text, setText] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const downOnBackdrop = useRef(false);
 
   useEffect(() => {
     listener = (r) => {
@@ -100,8 +101,24 @@ export function DialogHost() {
 
   if (!req) return null;
 
+  // Tapping a button must not move focus out of the text box first: on a phone
+  // that closes the keyboard, the dialog slides down mid-tap, and the tap lands
+  // on the backdrop instead (which used to mean Cancel).
+  const keepFocus = (e: React.PointerEvent | React.MouseEvent) => e.preventDefault();
+
   return (
-    <div className="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && close(null)}>
+    <div
+      className="dialog-backdrop"
+      onPointerDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        // Close on a tap that both started and ended outside the dialog, and never
+        // for the name box, so a stray tap can't throw away what was typed.
+        if (req.kind === 'choose' && downOnBackdrop.current && e.target === e.currentTarget) close(null);
+        downOnBackdrop.current = false;
+      }}
+    >
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
         <h2 id="dialog-title" className="dialog-title">
           {req.title}
@@ -140,10 +157,16 @@ export function DialogHost() {
               }}
             />
             <div className="dialog-buttons">
-              <button type="button" className="btn btn-ghost" onClick={() => close(null)}>
+              <button type="button" className="btn btn-ghost" onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={() => close(null)}>
                 Cancel
               </button>
-              <button type="button" className="btn btn-primary" onClick={() => close(text)}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onPointerDown={keepFocus}
+                onMouseDown={keepFocus}
+                onClick={() => close(text)}
+              >
                 {req.confirmLabel}
               </button>
             </div>

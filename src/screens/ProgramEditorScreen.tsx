@@ -60,7 +60,11 @@ export default function ProgramEditorScreen({ programId }: { programId: string }
     if (!program) return;
     if (
       !program.archived &&
-      !(await confirmDialog(`Archive "${program.name}"?`, { message: 'You can restore it later.', confirmLabel: 'Archive' }))
+      !(await confirmDialog(`Archive "${program.name}"?`, {
+        message:
+          'Archiving hides it from your list of programs. It is not deleted, and your workout history stays. You can bring it back with “Show archived” at the bottom of the home screen.\n\nYou don’t need to archive to save: programs save automatically.',
+        confirmLabel: 'Archive',
+      }))
     )
       return;
     await setProgramArchived(programId, !program.archived);
@@ -101,10 +105,16 @@ export default function ProgramEditorScreen({ programId }: { programId: string }
           <input
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              // Save as you type, so leaving the app mid-edit keeps the new name.
+              const trimmed = e.target.value.trim();
+              if (trimmed && program) void update({ ...program, name: trimmed, updatedAt: Date.now() });
+            }}
             onBlur={saveName}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
+          <span className="field-hint">Everything on this screen saves automatically. There's no Save button.</span>
         </label>
 
         {SECTION_ORDER.map((section, sectionIndex) => {
