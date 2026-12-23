@@ -99,6 +99,6 @@ describe('CSV', () => {
     const lines = csv.trim().split('\r\n');
     expect(lines[0]).toContain('date,time,program,section,exercise');
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toBe('2026-12-01,09:05,Legs,Workout,"Squat, ""goblet""",weighted,1,done,55,kg,8,,,2,"knee,\nleft",,\'=SUM(A1)');
+    expect(lines[1]).toBe('2026-12-01,09:05,Legs,Workout,"Squat, ""goblet""",weighted,1,,done,55,kg,8,,,2,"knee,\nleft",,\'=SUM(A1)');
   });
 });

@@ -8,6 +8,12 @@ export function formatDoneSet(s: LoggedSet, unit: string): string {
   return held < s.targetSeconds ? `${formatSeconds(held)} of ${formatSeconds(s.targetSeconds)}` : formatSeconds(held);
 }
 
+/** Like formatDoneSet, with "L" or "R" in front for one side of an each-side exercise. */
+export function formatSideSet(s: LoggedSet, unit: string): string {
+  const text = formatDoneSet(s, unit);
+  return s.side ? `${s.side === 'left' ? 'L' : 'R'} ${text}` : text;
+}
+
 export function shortDate(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }

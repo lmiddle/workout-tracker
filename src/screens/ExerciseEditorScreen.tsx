@@ -173,7 +173,12 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
         </div>
 
         <div className="grid-2">
-          <NumberField label="Sets" value={draft.sets} onChange={(v) => set('sets', v as number)} />
+          <NumberField
+            label="Sets"
+            value={draft.sets}
+            onChange={(v) => set('sets', v as number)}
+            hint={draft.perSide ? 'Per side' : undefined}
+          />
           <NumberField
             label="Rest"
             suffix="sec"
@@ -181,6 +186,33 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
             onChange={(v) => set('restSeconds', v as number)}
             hint={draft.restSeconds > 0 ? formatSeconds(draft.restSeconds) : undefined}
           />
+        </div>
+
+        <div className="field">
+          <span className="field-label" id="sides-label">
+            Sides
+          </span>
+          <div className="segmented" role="radiogroup" aria-labelledby="sides-label">
+            {[false, true].map((each) => (
+              <button
+                key={String(each)}
+                type="button"
+                role="radio"
+                aria-checked={(draft.perSide === true) === each}
+                className={(draft.perSide === true) === each ? 'active' : ''}
+                onClick={() => set('perSide', each)}
+              >
+                {each ? 'Each side' : 'Both at once'}
+              </button>
+            ))}
+          </div>
+          <span className="field-hint">
+            {draft.perSide
+              ? draft.type === 'weighted'
+                ? 'Each set is done left, then right, and logged per side. Rest starts after the right side.'
+                : 'Each set holds left, then a short switch countdown, then right. Rest starts after the right side.'
+              : 'Pick “Each side” for one-sided moves, like lunges or side planks, to log left and right separately.'}
+          </span>
         </div>
 
         {draft.type === 'weighted' ? (
@@ -212,6 +244,15 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
               onChange={(v) => set('getReadySeconds', v as number)}
               hint="0 to skip"
             />
+            {draft.perSide && (
+              <NumberField
+                label="Switch sides countdown"
+                suffix="sec"
+                value={draft.switchSeconds ?? 5}
+                onChange={(v) => set('switchSeconds', v as number)}
+                hint="Between left and right. 0 to go straight on"
+              />
+            )}
           </div>
         )}
 

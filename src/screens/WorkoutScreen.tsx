@@ -8,7 +8,7 @@ import { SECTION_LABELS } from '../db/types';
 import { getSession, getSettings, saveSession } from '../db/db';
 import { describeExercise, formatSeconds } from '../db/model';
 import { navigate } from '../router';
-import { formatDoneSet, shortDate } from '../history/format';
+import { formatDoneSet, formatSideSet, shortDate } from '../history/format';
 import { alertGo, alertHoldDone, alertRestDone, unlockAudio } from '../workout/alerts';
 import {
   addSet,
@@ -34,6 +34,9 @@ import {
   timerRemaining,
   updateSet,
   type TimerEvent,
+  lastSetFor,
+  setLabel,
+  setPosition,
 } from '../workout/session';
 import { useWakeLock } from '../workout/wakeLock';
 
@@ -196,7 +199,7 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
           </p>
           {x.lastTime && (
             <p className="last-time">
-              Last time · {shortDate(x.lastTime.date)}: {x.lastTime.sets.map((s) => formatDoneSet(s, unit)).join(' · ')}
+              Last time · {shortDate(x.lastTime.date)}: {x.lastTime.sets.map((s) => formatSideSet(s, unit)).join(' · ')}
             </p>
           )}
           {x.lastTime && (x.lastTime.painText?.trim() || (x.lastTime.painLevel ?? null) !== null) && (
@@ -224,7 +227,8 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
                 <li key={i}>
                   <SetEditor
                     index={i}
-                    lastSet={x.lastTime?.sets[i] ?? null}
+                    label={setLabel(x.sets, i)}
+                    lastSet={x.lastTime ? lastSetFor(x.lastTime.sets, setPosition(x.sets, i).number - 1, s.side) : null}
                     set={s}
                     exercise={x}
                     unit={unit}
@@ -258,8 +262,8 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
                 </li>
               ) : (
                 <li key={i}>
-                  <button className={`set-row set-${s.status}`} disabled={holding} onClick={() => setEditing(i)}>
-                    <span className="set-num">Set {i + 1}</span>
+                  <button className={`set-row set-${s.status} ${s.side ? 'set-row-sided' : ''}`} disabled={holding} onClick={() => setEditing(i)}>
+                    <span className="set-num">{setLabel(x.sets, i)}</span>
                     <span className="set-val">{setSummary(s, unit)}</span>
                     <span className="set-status" aria-label={s.status}>
                       {s.status === 'done' ? '✓' : s.status === 'skipped' ? 'skipped' : ''}
@@ -359,6 +363,8 @@ function setSummary(s: LoggedSet, unit: string): string {
 
 interface SetEditorProps {
   index: number;
+  /** "Set 2" or "Set 2 · Left" */
+  label: string;
   /** The same-numbered set from last time, if there was one. */
   lastSet: LoggedSet | null;
   set: LoggedSet;
@@ -377,10 +383,10 @@ interface SetEditorProps {
 }
 
 function SetEditor(p: SetEditorProps) {
-  const { set, index, unit, timer, now } = p;
+  const { set, unit, timer, now } = p;
   const title = (
     <div className="set-editor-title">
-      <span>Set {index + 1}</span>
+      <span>{p.label}</span>
       {p.lastSet && <span className="set-last">last time: {formatDoneSet(p.lastSet, unit)}</span>}
     </div>
   );
@@ -448,8 +454,8 @@ function SetEditor(p: SetEditorProps) {
     return (
       <div className="set-editor set-editor-live">
         {title}
-        <div className="big-timer get-ready">
-          <span className="big-timer-label">Get ready</span>
+        <div className={`big-timer get-ready ${timer.switching ? 'switching' : ''}`}>
+          <span className="big-timer-label">{timer.switching ? 'Switch sides · right side next' : 'Get ready'}</span>
           <span className="big-timer-value">{Math.max(0, Math.ceil(timerRemaining(timer, now)))}</span>
         </div>
         <button className="btn btn-ghost btn-block" onClick={p.onCancelTimer}>

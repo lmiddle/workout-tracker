@@ -4,6 +4,7 @@ import type { AllData } from '../db/db';
 import type { Program, Session, Settings } from '../db/types';
 import { DEFAULT_SETTINGS, SECTION_LABELS } from '../db/types';
 import { historyKey } from '../db/model';
+import { setPosition } from '../workout/session';
 
 export const BACKUP_APP = 'workout-tracker';
 export const BACKUP_VERSION = 1;
@@ -115,7 +116,7 @@ export function describeBackup(b: AllData): string {
 // ---------------------------------------------------------------------------
 
 const CSV_HEAD = [
-  'date', 'time', 'program', 'section', 'exercise', 'type', 'set', 'status', 'weight', 'unit', 'reps',
+  'date', 'time', 'program', 'section', 'exercise', 'type', 'set', 'side', 'status', 'weight', 'unit', 'reps',
   'target_seconds', 'held_seconds', 'pain_level', 'what_hurt', 'felt_good', 'session_note',
 ];
 
@@ -141,7 +142,8 @@ export function sessionsToCsv(sessions: Session[], unit: string): string {
         const weighted = set.kind === 'weighted';
         rows.push(
           [
-            date, time, s.programName, SECTION_LABELS[x.section], x.exercise.name, x.exercise.type, i + 1, status,
+            date, time, s.programName, SECTION_LABELS[x.section], x.exercise.name, x.exercise.type,
+            setPosition(x.sets, i).number, set.side ?? '', status,
             weighted ? set.weight : null, weighted && set.weight !== null ? unit : null, weighted ? set.reps : null,
             weighted ? null : set.targetSeconds, weighted ? null : set.durationSeconds,
             x.painLevel, x.painText, x.feltGood, s.note,

@@ -1,9 +1,9 @@
 // Workout-mode logic (spec 5). Pure functions: each takes a Session and returns
 // a new one, so the screen can save after every change and tests stay simple.
 
-import type { Exercise, LastPerformance, LoggedSet, Program, SectionKey, Session, SessionExercise, TimerState } from '../db/types';
+import type { Exercise, LastPerformance, LoggedSet, Program, SectionKey, Session, SessionExercise, Side, TimerState } from '../db/types';
 import { SECTION_ORDER } from '../db/types';
-import { historyKey, newId } from '../db/model';
+import { historyKey, isPerSide, newId, switchSecondsOf } from '../db/model';
 
 // ---------------------------------------------------------------------------
 // Creating a session
@@ -37,15 +37,59 @@ function targetsChanged(now: Exercise, then: Exercise): boolean {
  */
 export function prefillSets(e: Exercise, last: LastPerformance | null): LoggedSet[] {
   const usable = last && last.exercise.type === e.type && last.sets.length > 0 && !targetsChanged(e, last.exercise);
-  return Array.from({ length: e.sets }, (_, i) => {
-    if (!usable) return plannedSet(e);
-    const from = last.sets[Math.min(i, last.sets.length - 1)];
-    if (from.kind === 'weighted') {
-      return { kind: 'weighted', status: 'pending', weight: from.weight, reps: from.reps, completedAt: null };
+  // An each-side exercise plans every set twice: left, then right.
+  const sides: (Side | undefined)[] = isPerSide(e) ? ['left', 'right'] : [undefined];
+  const out: LoggedSet[] = [];
+  for (let i = 0; i < e.sets; i++) {
+    for (const side of sides) {
+      let set: LoggedSet;
+      if (!usable) set = plannedSet(e);
+      else {
+        const from = lastSetFor(last.sets, i, side)!;
+        set =
+          from.kind === 'weighted'
+            ? { kind: 'weighted', status: 'pending', weight: from.weight, reps: from.reps, completedAt: null }
+            : // Timed: repeat the hold you planned last time; what you actually held shows as reference.
+              { kind: 'timed', status: 'pending', targetSeconds: from.targetSeconds, durationSeconds: null, completedAt: null };
+      }
+      out.push(side ? { ...set, side } : set);
     }
-    // Timed: repeat the hold you planned last time; what you actually held shows as reference.
-    return { kind: 'timed', status: 'pending', targetSeconds: from.targetSeconds, durationSeconds: null, completedAt: null };
-  });
+  }
+  return out;
+}
+
+/**
+ * The set from last time that matches set number `i` (0-based) on `side`:
+ * left follows last time's left, right follows right. If last time wasn't done
+ * per side (or this time isn't), the sides fall back to the plain sets, so
+ * switching "Each side" on or off keeps a useful prefill. Past the end, the last one.
+ */
+export function lastSetFor(sets: LoggedSet[], i: number, side?: Side): LoggedSet | null {
+  if (!sets.length) return null;
+  const hasSides = sets.some((s) => s.side);
+  let pool = sets;
+  if (side && hasSides) pool = sets.filter((s) => s.side === side);
+  else if (!side && hasSides) pool = sets.filter((s) => s.side !== 'right');
+  if (!pool.length) pool = sets;
+  return pool[Math.min(i, pool.length - 1)];
+}
+
+/** "Set 2 · Right" pieces: the set's number counted on its own side, and the side. */
+export function setPosition(sets: LoggedSet[], i: number): { number: number; side?: Side } {
+  const side = sets[i]?.side;
+  return { number: sets.slice(0, i + 1).filter((s) => s.side === side).length, side };
+}
+
+export function setLabel(sets: LoggedSet[], i: number): string {
+  const { number, side } = setPosition(sets, i);
+  return side ? `Set ${number} · ${side === 'left' ? 'Left' : 'Right'}` : `Set ${number}`;
+}
+
+/** Just finished the left side of a set whose right side is still to do: no rest in between. */
+function rightSideNext(x: SessionExercise, setIndex: number): boolean {
+  const s = x.sets[setIndex];
+  const n = x.sets[setIndex + 1];
+  return !x.skipped && s?.side === 'left' && n?.side === 'right' && n.status === 'pending';
 }
 
 /** `history` maps historyKey -> last performance (missing = never done). */
@@ -151,7 +195,8 @@ function carryForward(session: Session, exIndex: number, setIndex: number): Sess
   return mapExercise(session, exIndex, (x) => ({
     ...x,
     sets: x.sets.map((s, i) => {
-      if (i <= setIndex || s.status !== 'pending' || s.touched || s.kind !== done.kind) return s;
+      // Each side carries to its own later sets: a lighter left doesn't change the right.
+      if (i <= setIndex || s.status !== 'pending' || s.touched || s.kind !== done.kind || s.side !== done.side) return s;
       return done.kind === 'weighted' && s.kind === 'weighted'
         ? { ...s, weight: done.weight, reps: done.reps }
         : done.kind === 'timed' && s.kind === 'timed'
@@ -163,8 +208,14 @@ function carryForward(session: Session, exIndex: number, setIndex: number): Sess
 
 /** Confirm a weighted set as-is and start the rest timer. */
 export function completeWeightedSet(session: Session, exIndex: number, setIndex: number, now = Date.now()): Session {
-  const next = mapSet(session, exIndex, setIndex, (s) => ({ ...s, status: 'done', completedAt: now }));
-  return startRest(carryForward(next, exIndex, setIndex), exIndex, now);
+  const next = carryForward(
+    mapSet(session, exIndex, setIndex, (s) => ({ ...s, status: 'done', completedAt: now })),
+    exIndex,
+    setIndex,
+  );
+  // Left side done: go straight to the right side; rest comes after both.
+  if (rightSideNext(next.exercises[exIndex], setIndex)) return { ...next, timer: null };
+  return startRest(next, exIndex, now);
 }
 
 /** Put a done or skipped set back to pending. */
@@ -179,13 +230,20 @@ export function reopenSet(session: Session, exIndex: number, setIndex: number): 
 /** Add an extra set, copying the values of the last set. */
 export function addSet(session: Session, exIndex: number): Session {
   return mapExercise(session, exIndex, (x) => {
-    const last = x.sets[x.sets.length - 1];
-    const base = last ?? plannedSet(x.exercise);
-    const extra: LoggedSet =
+    const copy = (base: LoggedSet): LoggedSet =>
       base.kind === 'timed'
         ? { ...base, status: 'pending', durationSeconds: null, completedAt: null }
         : { ...base, status: 'pending', completedAt: null };
-    return { ...x, skipped: false, sets: [...x.sets, extra] };
+    if (isPerSide(x.exercise)) {
+      // One more set means one more of each side, copying that side's last values.
+      const lastOf = (side: Side): LoggedSet => ({
+        ...([...x.sets].reverse().find((s) => s.side === side) ?? x.sets[x.sets.length - 1] ?? plannedSet(x.exercise)),
+        side,
+      });
+      return { ...x, skipped: false, sets: [...x.sets, copy(lastOf('left')), copy(lastOf('right'))] };
+    }
+    const last = x.sets[x.sets.length - 1];
+    return { ...x, skipped: false, sets: [...x.sets, copy(last ?? plannedSet(x.exercise))] };
   });
 }
 
@@ -227,7 +285,20 @@ function finishHold(session: Session, heldSeconds: number, at: number): Session 
     durationSeconds: Math.max(0, Math.round(heldSeconds)),
     completedAt: at,
   }));
-  return startRest(carryForward(next, t.exerciseIndex, t.setIndex), t.exerciseIndex, at);
+  const carried = carryForward(next, t.exerciseIndex, t.setIndex);
+  const x = carried.exercises[t.exerciseIndex];
+  if (rightSideNext(x, t.setIndex)) {
+    // Left hold done: count down "Switch sides", then hold the right side. Rest comes after both.
+    const right = t.setIndex + 1;
+    const set = x.sets[right];
+    const switchFor = switchSecondsOf(x.exercise);
+    const timer: TimerState =
+      switchFor > 0
+        ? { kind: 'getReady', startedAt: at, durationSeconds: switchFor, exerciseIndex: t.exerciseIndex, setIndex: right, switching: true }
+        : { kind: 'hold', startedAt: at, durationSeconds: set.kind === 'timed' ? set.targetSeconds : 0, exerciseIndex: t.exerciseIndex, setIndex: right };
+    return { ...carried, timer };
+  }
+  return startRest(carried, t.exerciseIndex, at);
 }
 
 /** Stop a hold early and record the time actually held. During get-ready, cancels instead. */
@@ -265,7 +336,7 @@ export function advanceTimers(session: Session, now = Date.now()): { session: Se
   const events: TimerEvent[] = [];
   let s = session;
   // Loop: one call may need several steps, e.g. get-ready -> hold -> rest -> done.
-  for (let guard = 0; guard < 5 && s.timer; guard++) {
+  for (let guard = 0; guard < 10 && s.timer; guard++) {
     const t: TimerState = s.timer;
     const endsAt = t.startedAt + t.durationSeconds * 1000;
     if (now < endsAt) break;
@@ -280,6 +351,8 @@ export function advanceTimers(session: Session, now = Date.now()): { session: Se
     } else if (t.kind === 'hold') {
       s = finishHold(s, t.durationSeconds, endsAt);
       events.push('holdFinished');
+      // No switch countdown: the right side's hold starts at once.
+      if (s.timer?.kind === 'hold') events.push('holdStarted');
     } else {
       s = { ...s, timer: null };
       events.push('restFinished');

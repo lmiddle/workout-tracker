@@ -44,7 +44,17 @@ export interface Exercise {
   targetDurationSeconds: number | null;
   /** Get-ready countdown before each timed set. 0 disables it. */
   getReadySeconds: number;
+
+  /**
+   * Done one side at a time (left, then right). Each set is logged per side.
+   * Missing on exercises saved before this existed, which means false.
+   */
+  perSide?: boolean;
+  /** Timed + perSide: countdown between the left and right hold. 0 goes straight on. Missing means 5. */
+  switchSeconds?: number;
 }
+
+export type Side = 'left' | 'right';
 
 export interface Program {
   id: string;
@@ -76,6 +86,8 @@ export interface WeightedSet {
   completedAt: number | null;
   /** The user changed this set's values during the session (not just the prefill). */
   touched?: boolean;
+  /** Which side, for an exercise done one side at a time. */
+  side?: Side;
 }
 
 export interface TimedSet {
@@ -88,6 +100,8 @@ export interface TimedSet {
   completedAt: number | null;
   /** The user changed this set's values during the session (not just the prefill). */
   touched?: boolean;
+  /** Which side, for an exercise done one side at a time. */
+  side?: Side;
 }
 
 export type LoggedSet = WeightedSet | TimedSet;
@@ -127,7 +141,15 @@ export interface SessionExercise {
  */
 export type TimerState =
   | { kind: 'rest'; startedAt: number; durationSeconds: number }
-  | { kind: 'getReady'; startedAt: number; durationSeconds: number; exerciseIndex: number; setIndex: number }
+  | {
+      kind: 'getReady';
+      startedAt: number;
+      durationSeconds: number;
+      exerciseIndex: number;
+      setIndex: number;
+      /** The countdown between the left and right side of a set. */
+      switching?: boolean;
+    }
   | { kind: 'hold'; startedAt: number; durationSeconds: number; exerciseIndex: number; setIndex: number };
 
 export type SessionStatus = 'in_progress' | 'completed';

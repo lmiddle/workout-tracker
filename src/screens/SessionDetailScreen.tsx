@@ -5,7 +5,7 @@ import ExerciseNotes from '../components/ExerciseNotes';
 import type { Session, WeightUnit } from '../db/types';
 import { SECTION_LABELS, SECTION_ORDER } from '../db/types';
 import { deleteSession, getSession, getSettings, saveSession } from '../db/db';
-import { setExerciseNotes, setSessionNote } from '../workout/session';
+import { setExerciseNotes, setLabel, setSessionNote } from '../workout/session';
 import { dayKey, durationMinutes } from '../history/dates';
 import { formatDoneSet, longDate, timeOfDay } from '../history/format';
 import { navigate } from '../router';
@@ -109,7 +109,7 @@ export default function SessionDetailScreen({ sessionId }: { sessionId: string }
                       <ol className="detail-sets">
                         {x.sets.map((s, j) => (
                           <li key={j} className={s.status === 'done' ? '' : 'detail-set-skipped'}>
-                            <span className="muted">Set {j + 1}</span>
+                            <span className="muted">{setLabel(x.sets, j)}</span>
                             <span>{s.status === 'done' ? formatDoneSet(s, unit) : 'skipped'}</span>
                           </li>
                         ))}

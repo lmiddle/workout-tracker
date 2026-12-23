@@ -1352,3 +1352,19 @@ textarea {
 .dialog-message {
   white-space: pre-line;
 }
+
+/* ---------- Each side ---------- */
+.switching .big-timer-value {
+  color: var(--weighted);
+}
+.switching .big-timer-label {
+  font-weight: 700;
+  color: var(--text);
+}
+.set-num {
+  white-space: nowrap;
+}
+/* "Set 10 · Right" fits; every row of an each-side exercise lines up. */
+.set-row.set-row-sided {
+  grid-template-columns: 7.4em 1fr auto;
+}

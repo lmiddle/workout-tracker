@@ -35,8 +35,14 @@ export function newExercise(type: ExerciseType, name = ''): Exercise {
     targetWeight: null,
     targetDurationSeconds: 30,
     getReadySeconds: 5,
+    perSide: false,
+    switchSeconds: 5,
   };
 }
+
+/** Done one side at a time (older exercises have no such field). */
+export const isPerSide = (e: Exercise): boolean => e.perSide === true;
+export const switchSecondsOf = (e: Exercise): number => e.switchSeconds ?? 5;
 
 export function newProgram(name: string, position: number, now = Date.now()): Program {
   return {
@@ -143,6 +149,7 @@ export function validateExercise(e: Exercise): string[] {
   } else {
     if (!isWholeAtLeast(e.targetDurationSeconds, 1)) errors.push('Target duration must be 1 second or more.');
     if (!isWholeAtLeast(e.getReadySeconds, 0)) errors.push('Get-ready countdown must be 0 seconds or more.');
+    if (isPerSide(e) && !isWholeAtLeast(switchSecondsOf(e), 0)) errors.push('Switch-sides countdown must be 0 seconds or more.');
   }
   return errors;
 }
@@ -158,7 +165,7 @@ export function formatSeconds(total: number): string {
 export function describeExercise(e: Exercise, unit: string): string {
   if (e.type === 'weighted') {
     const weight = e.targetWeight === null ? 'bodyweight' : `${e.targetWeight} ${unit}`;
-    return `${e.sets} × ${e.targetReps ?? '?'} @ ${weight}`;
+    return `${e.sets} × ${e.targetReps ?? '?'}${isPerSide(e) ? ' each side' : ''} @ ${weight}`;
   }
-  return `${e.sets} × ${formatSeconds(e.targetDurationSeconds ?? 0)} hold`;
+  return `${e.sets} × ${formatSeconds(e.targetDurationSeconds ?? 0)} hold${isPerSide(e) ? ' each side' : ''}`;
 }
