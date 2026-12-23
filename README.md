@@ -38,6 +38,9 @@ npm run build    # production build in dist/
 
 ## Installing on a phone
 
+The live app is at https://lmiddle.github.io/workout-tracker/ . Every push to `main`
+runs `.github/workflows/pages.yml`, which tests, builds and publishes it.
+
 `npm run build` writes the finished app to `dist/`. To install it, put the contents of
 `dist/` on any static web host that serves over https (for example GitHub Pages or
 Netlify), open that address on the phone, and use "Add to Home Screen". The app then
