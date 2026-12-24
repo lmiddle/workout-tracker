@@ -5,10 +5,10 @@ import {
 } from './model';
 
 describe('program structure', () => {
-  it('new programs always have Mobility and Workout sections, empty', () => {
+  it('new programs start with empty Mobility and Workout sections', () => {
     const p = newProgram('  Lower Body Day ', 0);
     expect(p.name).toBe('Lower Body Day');
-    expect(p.sections).toEqual({ mobility: [], workout: [] });
+    expect(p.sections.map((x) => [x.id, x.name, x.exercises.length])).toEqual([['mobility', 'Mobility', 0], ['workout', 'Workout', 0]]);
     expect(newProgram('   ', 0).name).toBe('Untitled program');
   });
 
@@ -19,11 +19,11 @@ describe('program structure', () => {
     p = upsertExercise(p, 'workout', a);
     p = upsertExercise(p, 'workout', b);
     p = upsertExercise(p, 'workout', { ...a, name: 'A2' });
-    expect(p.sections.workout.map((e) => e.name)).toEqual(['A2', 'B']);
+    expect(p.sections.find((s) => s.id === "workout")!.exercises.map((e) => e.name)).toEqual(['A2', 'B']);
 
     p = upsertExercise(p, 'mobility', b);
-    expect(p.sections.workout.map((e) => e.name)).toEqual(['A2']);
-    expect(p.sections.mobility.map((e) => e.name)).toEqual(['B']);
+    expect(p.sections.find((s) => s.id === "workout")!.exercises.map((e) => e.name)).toEqual(['A2']);
+    expect(p.sections.find((s) => s.id === "mobility")!.exercises.map((e) => e.name)).toEqual(['B']);
     expect(findExercise(p, b.id)?.section).toBe('mobility');
   });
 
@@ -31,9 +31,9 @@ describe('program structure', () => {
     let p = newProgram('P', 0);
     for (const n of ['1', '2', '3']) p = upsertExercise(p, 'workout', newExercise('weighted', n));
     p = moveExercise(p, 'workout', 0, 2);
-    expect(p.sections.workout.map((e) => e.name)).toEqual(['2', '3', '1']);
-    p = removeExercise(p, p.sections.workout[1].id);
-    expect(p.sections.workout.map((e) => e.name)).toEqual(['2', '1']);
+    expect(p.sections.find((s) => s.id === "workout")!.exercises.map((e) => e.name)).toEqual(['2', '3', '1']);
+    p = removeExercise(p, p.sections.find((s) => s.id === "workout")!.exercises[1].id);
+    expect(p.sections.find((s) => s.id === "workout")!.exercises.map((e) => e.name)).toEqual(['2', '1']);
   });
 
   it('duplicate gives new program and exercise ids, same content', () => {
@@ -42,8 +42,8 @@ describe('program structure', () => {
     const copy = duplicateProgram(p, 1);
     expect(copy.id).not.toBe(p.id);
     expect(copy.name).toBe('Legs (copy)');
-    expect(copy.sections.mobility[0].name).toBe('Hip opener');
-    expect(copy.sections.mobility[0].id).not.toBe(p.sections.mobility[0].id);
+    expect(copy.sections.find((s) => s.id === "mobility")!.exercises[0].name).toBe('Hip opener');
+    expect(copy.sections.find((s) => s.id === "mobility")!.exercises[0].id).not.toBe(p.sections.find((s) => s.id === "mobility")!.exercises[0].id);
   });
 });
 

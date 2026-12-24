@@ -2,8 +2,8 @@
 
 import type { AllData } from '../db/db';
 import type { Program, Session, Settings } from '../db/types';
-import { DEFAULT_SETTINGS, SECTION_LABELS } from '../db/types';
-import { historyKey } from '../db/model';
+import { DEFAULT_SETTINGS } from '../db/types';
+import { historyKey, normalizeProgram, sectionName } from '../db/model';
 import { setPosition } from '../workout/session';
 
 export const BACKUP_APP = 'workout-tracker';
@@ -42,9 +42,15 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 function checkProgram(p: unknown): p is Program {
-  if (!isObj(p) || !isStr(p.id) || !isStr(p.name) || !isObj(p.sections)) return false;
-  const s = p.sections as Record<string, unknown>;
-  return Array.isArray(s.mobility) && Array.isArray(s.workout) && [...s.mobility, ...s.workout].every((e) => isObj(e) && isStr(e.id) && (e.type === 'weighted' || e.type === 'timed'));
+  if (!isObj(p) || !isStr(p.id) || !isStr(p.name)) return false;
+  const okExercises = (list: unknown) =>
+    Array.isArray(list) && list.every((e) => isObj(e) && isStr(e.id) && (e.type === 'weighted' || e.type === 'timed'));
+  // Current backups: a list of sections. Older backups: { mobility, workout }.
+  if (Array.isArray(p.sections)) {
+    return p.sections.every((s) => isObj(s) && isStr(s.id) && isStr(s.name) && okExercises(s.exercises));
+  }
+  if (!isObj(p.sections)) return false;
+  return okExercises(p.sections.mobility) && okExercises(p.sections.workout);
 }
 
 function checkSession(s: unknown): s is Session {
@@ -96,7 +102,14 @@ export function parseBackup(text: string): ParseResult {
     weekStartsOn: st.weekStartsOn === 0 ? 0 : 1,
     lastBackupAt: isNum(st.lastBackupAt) ? st.lastBackupAt : null,
   };
-  const programs = (raw.programs as Program[]).map((p, i) => ({ ...p, position: isNum(p.position) ? p.position : i, archived: !!p.archived }));
+  const programs = (raw.programs as Program[]).map((p, i) =>
+    normalizeProgram({
+      ...p,
+      position: isNum(p.position) ? p.position : i,
+      archived: !!p.archived,
+      sections: Array.isArray(p.sections) ? p.sections.map((s) => ({ ...s, circuit: s.circuit === true })) : p.sections,
+    }),
+  );
   const sessions = (raw.sessions as Session[]).map(normalizeSession);
   return {
     ok: true,
@@ -142,7 +155,7 @@ export function sessionsToCsv(sessions: Session[], unit: string): string {
         const weighted = set.kind === 'weighted';
         rows.push(
           [
-            date, time, s.programName, SECTION_LABELS[x.section], x.exercise.name, x.exercise.type,
+            date, time, s.programName, sectionName(s, x.section), x.exercise.name, x.exercise.type,
             setPosition(x.sets, i).number, set.side ?? '', status,
             weighted ? set.weight : null, weighted && set.weight !== null ? unit : null, weighted ? set.reps : null,
             weighted ? null : set.targetSeconds, weighted ? null : set.durationSeconds,

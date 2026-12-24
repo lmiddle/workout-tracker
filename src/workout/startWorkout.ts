@@ -27,7 +27,7 @@ export async function startWorkout(programId: string): Promise<void> {
   }
   const program = await getProgram(programId);
   if (!program) return;
-  if (program.sections.mobility.length + program.sections.workout.length === 0) {
+  if (program.sections.every((s) => s.exercises.length === 0)) {
     await alertDialog('Add at least one exercise to this program first.');
     return;
   }

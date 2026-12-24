@@ -3,8 +3,9 @@
 // Design notes:
 // - A Program embeds its exercises (one record per program). Programs are small,
 //   so this keeps reads, writes and reordering simple and atomic.
-// - Every program has exactly two sections, Mobility then Workout, enforced by
-//   the shape of `sections` rather than by a list.
+// - A program has an ordered list of named sections (at least one). New programs
+//   start with Mobility and Workout. Programs saved before sections could be
+//   added stored a fixed { mobility, workout } object; see `normalizeProgram`.
 // - An Exercise keeps BOTH the weighted and timed fields. Only the ones for its
 //   current `type` are shown and used. Switching type and back restores the old values.
 // - Sessions copy (snapshot) each exercise when they start, so later program
@@ -14,15 +15,28 @@
 
 export type ExerciseType = 'weighted' | 'timed';
 
-export type SectionKey = 'mobility' | 'workout';
+/** A section's id, unique within its program. The two starting sections use 'mobility' and 'workout'. */
+export type SectionKey = string;
 
-/** Display order of sections. Mobility always comes first. */
-export const SECTION_ORDER: readonly SectionKey[] = ['mobility', 'workout'] as const;
-
-export const SECTION_LABELS: Record<SectionKey, string> = {
+/** Names for the two original sections, for sessions recorded before sections had names. */
+export const LEGACY_SECTION_LABELS: Record<string, string> = {
   mobility: 'Mobility',
   workout: 'Workout',
 };
+
+export interface ProgramSection {
+  id: SectionKey;
+  name: string;
+  /**
+   * Circuit: rotate through the exercises one set at a time (set 1 of each,
+   * then set 2 of each...). Otherwise every set of one exercise, then the next.
+   */
+  circuit: boolean;
+  exercises: Exercise[];
+}
+
+/** What a session remembers about each section of its program. */
+export type SessionSection = Omit<ProgramSection, 'exercises'>;
 
 export type Cues = [string, string, string];
 
@@ -62,7 +76,8 @@ export interface Program {
   archived: boolean;
   /** Sort order on the programs list (lower first). */
   position: number;
-  sections: Record<SectionKey, Exercise[]>;
+  /** In order. Always at least one. */
+  sections: ProgramSection[];
   createdAt: number;
   updatedAt: number;
 }
@@ -162,8 +177,10 @@ export interface Session {
   status: SessionStatus;
   startedAt: number;
   finishedAt: number | null;
-  /** Mobility exercises first, then Workout, in program order. */
+  /** Every exercise, section by section, in program order. */
   exercises: SessionExercise[];
+  /** The program's sections when the session started. Absent on older sessions (Mobility, then Workout, one at a time). */
+  sections?: SessionSection[];
   /** Index into `exercises` of the exercise on screen. */
   currentIndex: number;
   timer: TimerState | null;

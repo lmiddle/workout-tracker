@@ -33,14 +33,14 @@ describe('startSession', () => {
     const e = newExercise('weighted', 'Row');
     p = upsertExercise(p, 'workout', e);
     const s = startSession(p);
-    p.sections.workout[0].name = 'Changed';
+    p.sections.find((s) => s.id === "workout")!.exercises[0].name = 'Changed';
     expect(s.exercises[0].exercise.name).toBe('Row');
   });
 
   it('reports section progress', () => {
     const s = makeSession();
-    expect(sectionProgress(s, 1)).toEqual({ section: 'mobility', position: 2, total: 2 });
-    expect(sectionProgress(s, 2)).toEqual({ section: 'workout', position: 1, total: 1 });
+    expect(sectionProgress(s, 1)).toMatchObject({ section: 'mobility', position: 2, total: 2 });
+    expect(sectionProgress(s, 2)).toMatchObject({ section: 'workout', position: 1, total: 1 });
   });
 });
 

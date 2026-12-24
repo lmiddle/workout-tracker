@@ -3,12 +3,12 @@ import Header from '../components/Header';
 import { confirmDialog } from '../components/dialogs';
 import ExerciseNotes from '../components/ExerciseNotes';
 import type { Session, WeightUnit } from '../db/types';
-import { SECTION_LABELS, SECTION_ORDER } from '../db/types';
 import { deleteSession, getSession, getSettings, saveSession } from '../db/db';
 import { setExerciseNotes, setLabel, setSessionNote } from '../workout/session';
 import { dayKey, durationMinutes } from '../history/dates';
 import { formatDoneSet, longDate, timeOfDay } from '../history/format';
 import { navigate } from '../router';
+import { sectionName, sessionSectionIds } from '../db/model';
 
 export default function SessionDetailScreen({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -90,12 +90,12 @@ export default function SessionDetailScreen({ sessionId }: { sessionId: string }
           />
         </label>
 
-        {SECTION_ORDER.map((section) => {
+        {sessionSectionIds(session).map((section) => {
           const list = session.exercises.filter((x) => x.section === section);
           if (!list.length) return null;
           return (
             <section key={section} className="section">
-              <h2 className="section-title">{SECTION_LABELS[section]}</h2>
+              <h2 className="section-title">{sectionName(session, section)}</h2>
               <ul className="list">
                 {list.map((x, i) => (
                   <li key={i} className={`card detail-ex ${x.skipped ? 'card-archived' : ''}`}>

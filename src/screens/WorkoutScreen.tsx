@@ -4,9 +4,8 @@ import Stepper from '../components/Stepper';
 import { confirmDialog } from '../components/dialogs';
 import ExerciseNotes from '../components/ExerciseNotes';
 import type { LoggedSet, Session, SessionExercise, TimerState, WeightUnit } from '../db/types';
-import { SECTION_LABELS } from '../db/types';
 import { getSession, getSettings, saveSession } from '../db/db';
-import { describeExercise, formatSeconds } from '../db/model';
+import { describeExercise, formatSeconds, sectionName, sessionSectionIds } from '../db/model';
 import { navigate } from '../router';
 import { formatDoneSet, formatSideSet, shortDate } from '../history/format';
 import { alertGo, alertHoldDone, alertRestDone, unlockAudio } from '../workout/alerts';
@@ -130,6 +129,8 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
   const activeSet = timerSet ?? editing ?? currentSetIndex(x);
   const progress = sectionProgress(session, exIndex);
   const isLast = exIndex === session.exercises.length - 1;
+  const allDone = session.exercises.every(isExerciseResolved);
+  const sectionIds = sessionSectionIds(session);
   const cues = x.exercise.cues.filter((c) => c.trim());
 
   const go = (index: number) => {
@@ -161,7 +162,10 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
       <main className="screen workout">
         <div className="progress">
           <span className="progress-label">
-            {SECTION_LABELS[progress.section]} {progress.position} of {progress.total}
+            {progress.name} {progress.position} of {progress.total}
+            {progress.circuit && progress.rounds > 1 && (
+              <span className="progress-round"> · Round {progress.round} of {progress.rounds}</span>
+            )}
           </span>
           <span className="progress-overall">
             {exIndex + 1}/{session.exercises.length}
@@ -173,7 +177,8 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
               key={i}
               className={[
                 'dot',
-                `dot-${e.section}`,
+                `dot-s${sectionIds.indexOf(e.section) % 2}`,
+                i === 0 || session.exercises[i - 1].section !== e.section ? 'dot-section-start' : '',
                 i === exIndex ? 'dot-current' : '',
                 isExerciseResolved(e) ? 'dot-done' : '',
               ].join(' ')}
@@ -288,8 +293,7 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
               disabled={holding}
               onClick={() => {
                 setEditing(null);
-                const next = setExerciseSkipped(session, exIndex, true);
-                commit(isLast ? next : goToExercise(next, exIndex + 1));
+                commit(setExerciseSkipped(session, exIndex, true));
               }}
             >
               Skip exercise
@@ -303,7 +307,7 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
           onChange={(patch) => commit(setExerciseNotes(session, exIndex, patch))}
         />
 
-        {!isLast && (
+        {!isLast && !allDone && (
           <button className="btn btn-ghost btn-block" disabled={holding} onClick={handleFinish}>
             Finish workout early
           </button>
@@ -333,7 +337,7 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
           <button className="btn btn-ghost nav-prev" disabled={exIndex === 0 || holding} onClick={() => go(exIndex - 1)}>
             ‹ Prev
           </button>
-          {isLast ? (
+          {isLast || allDone ? (
             <button className="btn btn-primary nav-next" disabled={holding} onClick={handleFinish}>
               Finish Workout
             </button>
@@ -343,7 +347,7 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
               disabled={holding}
               onClick={() => go(exIndex + 1)}
             >
-              {session.exercises[exIndex + 1].section !== x.section ? `Start ${SECTION_LABELS[session.exercises[exIndex + 1].section]} ›` : 'Next ›'}
+              {session.exercises[exIndex + 1].section !== x.section ? `Start ${sectionName(session, session.exercises[exIndex + 1].section)} ›` : 'Next ›'}
             </button>
           )}
         </div>

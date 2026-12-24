@@ -2,8 +2,7 @@
 // a new one, so the screen can save after every change and tests stay simple.
 
 import type { Exercise, LastPerformance, LoggedSet, Program, SectionKey, Session, SessionExercise, Side, TimerState } from '../db/types';
-import { SECTION_ORDER } from '../db/types';
-import { historyKey, isPerSide, newId, switchSecondsOf } from '../db/model';
+import { historyKey, isPerSide, newId, sectionName, switchSecondsOf } from '../db/model';
 
 // ---------------------------------------------------------------------------
 // Creating a session
@@ -98,8 +97,8 @@ export function startSession(
   now = Date.now(),
   history: ReadonlyMap<string, LastPerformance> = new Map(),
 ): Session {
-  const exercises: SessionExercise[] = SECTION_ORDER.flatMap((section) =>
-    program.sections[section].map((e) => {
+  const exercises: SessionExercise[] = program.sections.flatMap(({ id: section, exercises: list }) =>
+    list.map((e) => {
       const last = history.get(historyKey(e.id, e.type)) ?? null;
       return {
       exercise: structuredClone(e),
@@ -121,6 +120,7 @@ export function startSession(
     startedAt: now,
     finishedAt: null,
     exercises,
+    sections: program.sections.map(({ id, name, circuit }) => ({ id, name, circuit })),
     currentIndex: 0,
     timer: null,
     note: '',
@@ -132,12 +132,82 @@ export function startSession(
 // Queries
 // ---------------------------------------------------------------------------
 
-/** e.g. { section: 'mobility', position: 3, total: 6 } for "Mobility 3 of 6". */
-export function sectionProgress(session: Session, index: number): { section: SectionKey; position: number; total: number } {
+export interface SectionProgress {
+  section: SectionKey;
+  name: string;
+  /** This exercise's place in its section, e.g. 2 for "2 of 3". */
+  position: number;
+  total: number;
+  circuit: boolean;
+  /** Circuit only: the round this exercise is on, and how many rounds the section has. */
+  round: number;
+  rounds: number;
+}
+
+/** e.g. "Upper body 2 of 3 · Round 2 of 3". */
+export function sectionProgress(session: Session, index: number): SectionProgress {
   const section = session.exercises[index].section;
   const inSection = session.exercises.filter((x) => x.section === section);
   const position = session.exercises.slice(0, index + 1).filter((x) => x.section === section).length;
-  return { section, position, total: inSection.length };
+  const rounds = Math.max(0, ...inSection.map((x) => (x.skipped ? 0 : setCount(x))));
+  const next = nextSetNumber(session.exercises[index]);
+  return {
+    section,
+    name: sectionName(session, section),
+    position,
+    total: inSection.length,
+    circuit: isCircuit(session, section),
+    round: Math.min(rounds, next === Infinity ? setCount(session.exercises[index]) : next),
+    rounds,
+  };
+}
+
+/** Is this section run as a circuit? Sessions from before sections had settings: no. */
+export function isCircuit(session: Pick<Session, 'sections'>, section: SectionKey): boolean {
+  return session.sections?.find((s) => s.id === section)?.circuit === true;
+}
+
+/** Number of sets, counting a left+right pair once. */
+function setCount(x: SessionExercise): number {
+  return x.sets.length ? setPosition(x.sets, x.sets.length - 1).number : 0;
+}
+
+/** The set number (a left+right pair counts once) of the first pending set; Infinity when none is left. */
+function nextSetNumber(x: SessionExercise): number {
+  const i = currentSetIndex(x);
+  return i === -1 ? Infinity : setPosition(x.sets, i).number;
+}
+
+/**
+ * Where to go after a set of exercise `from` is logged or skipped.
+ *
+ * Circuit sections go round by round: set 1 of every exercise in order, then
+ * set 2 of each, and so on. An exercise with fewer sets drops out once it's
+ * done, so a third set only visits the exercises that have one. When the
+ * whole section is done, go on to the next section's first exercise that has
+ * something left. One-at-a-time sections stay put (you tap Next yourself).
+ */
+export function nextAfterSet(session: Session, from: number): number {
+  const x = session.exercises[from];
+  if (!x || !isCircuit(session, x.section)) return from;
+  const n = session.exercises.length;
+  const inSection = session.exercises.map((e, i) => ({ e, i })).filter(({ e }) => e.section === x.section);
+  // The lowest round still open, starting from the exercise after this one and wrapping round.
+  const order = (i: number) => (i - from - 1 + n) % n;
+  let best: { i: number; round: number } | null = null;
+  for (const { e, i } of inSection) {
+    const round = nextSetNumber(e);
+    if (round === Infinity) continue;
+    if (!best || round < best.round || (round === best.round && order(i) < order(best.i))) best = { i, round };
+  }
+  if (best) return best.i;
+  // Section finished: on to the next section, skipping anything already done there.
+  const later = session.exercises.findIndex((e, i) => i > from && e.section !== x.section && !isExerciseResolved(e));
+  return later === -1 ? from : later;
+}
+
+function advance(session: Session, from: number): Session {
+  return { ...session, currentIndex: nextAfterSet(session, from) };
 }
 
 /** Index of the first pending set, or -1 if every set is done or skipped. */
@@ -215,7 +285,7 @@ export function completeWeightedSet(session: Session, exIndex: number, setIndex:
   );
   // Left side done: go straight to the right side; rest comes after both.
   if (rightSideNext(next.exercises[exIndex], setIndex)) return { ...next, timer: null };
-  return startRest(next, exIndex, now);
+  return advance(startRest(next, exIndex, now), exIndex);
 }
 
 /** Put a done or skipped set back to pending. */
@@ -248,11 +318,17 @@ export function addSet(session: Session, exIndex: number): Session {
 }
 
 export function skipSet(session: Session, exIndex: number, setIndex: number): Session {
-  return mapSet(session, exIndex, setIndex, (s) => ({ ...s, status: 'skipped' }));
+  const next = mapSet(session, exIndex, setIndex, (s) => ({ ...s, status: 'skipped' }));
+  return rightSideNext(next.exercises[exIndex], setIndex) ? next : advance(next, exIndex);
 }
 
+/** Skip (or un-skip) a whole exercise. Skipping moves on: in a circuit to the next set due, otherwise to the next exercise. */
 export function setExerciseSkipped(session: Session, exIndex: number, skipped: boolean): Session {
-  return mapExercise(session, exIndex, (x) => ({ ...x, skipped }));
+  const next = mapExercise(session, exIndex, (x) => ({ ...x, skipped }));
+  if (!skipped) return next;
+  const x = next.exercises[exIndex];
+  if (isCircuit(next, x.section)) return advance(next, exIndex);
+  return goToExercise(next, exIndex + 1);
 }
 
 export function goToExercise(session: Session, index: number): Session {
@@ -298,7 +374,7 @@ function finishHold(session: Session, heldSeconds: number, at: number): Session 
         : { kind: 'hold', startedAt: at, durationSeconds: set.kind === 'timed' ? set.targetSeconds : 0, exerciseIndex: t.exerciseIndex, setIndex: right };
     return { ...carried, timer };
   }
-  return startRest(carried, t.exerciseIndex, at);
+  return advance(startRest(carried, t.exerciseIndex, at), t.exerciseIndex);
 }
 
 /** Stop a hold early and record the time actually held. During get-ready, cancels instead. */

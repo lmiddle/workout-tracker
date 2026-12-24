@@ -21,7 +21,7 @@ describe('programs store', () => {
     await saveProgram(upsertExercise(a, 'mobility', newExercise('timed', 'Cat-cow')));
     const all = await listPrograms();
     expect(all.map((p) => p.name)).toEqual(['A', 'B']);
-    expect(all[0].sections.mobility[0].name).toBe('Cat-cow');
+    expect(all[0].sections[0].exercises[0].name).toBe('Cat-cow');
     expect(b.position).toBe(1);
   });
 

@@ -454,11 +454,15 @@ textarea {
   border-radius: 3px;
   background: var(--surface-2);
 }
-.dot-mobility.dot-done {
+.dot-s0.dot-done {
   background: #3a8f74;
 }
-.dot-workout.dot-done {
+.dot-s1.dot-done {
   background: var(--accent);
+}
+/* A gap marks where each section starts. */
+.dot-section-start:not(:first-child) {
+  margin-left: 6px;
 }
 .dot-current {
   outline: 2px solid var(--text);
@@ -1367,4 +1371,46 @@ textarea {
 /* "Set 10 · Right" fits; every row of an each-side exercise lines up. */
 .set-row.set-row-sided {
   grid-template-columns: 7.4em 1fr auto;
+}
+
+/* ---------- Sections ---------- */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.section-head .section-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.segmented-small button {
+  min-height: 40px;
+  font-size: 0.92rem;
+}
+.section-hint {
+  margin: -4px 0 4px;
+}
+.progress-round {
+  color: var(--muted);
+  font-weight: 600;
+}
+.segmented-wrap {
+  flex-wrap: wrap;
+}
+.segmented-wrap button {
+  flex: 1 1 auto;
+}
+.section-head .section-title {
+  flex: 1;
+}
+.section-head .section-count {
+  margin-left: 0;
+}
+.section-head .reorder {
+  display: flex;
+  flex-shrink: 0;
+}
+.section-head .icon-btn {
+  width: 38px;
 }

@@ -3,10 +3,10 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { LastPerformance, Program, Session, Settings } from './types';
 import { DEFAULT_SETTINGS } from './types';
-import { duplicateProgram, historyKey, newProgram } from './model';
+import { allExercises, duplicateProgram, historyKey, newProgram, normalizeProgram } from './model';
 
 export const DB_NAME = 'workout-tracker';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 interface WorkoutDB extends DBSchema {
   programs: {
@@ -36,7 +36,7 @@ let dbPromise: Promise<IDBPDatabase<WorkoutDB>> | null = null;
 export function getDB(): Promise<IDBPDatabase<WorkoutDB>> {
   if (!dbPromise) {
     dbPromise = openDB<WorkoutDB>(DB_NAME, DB_VERSION, {
-      upgrade(db, oldVersion) {
+      async upgrade(db, oldVersion, _newVersion, tx) {
         // Add a new `if (oldVersion < N)` block for each future schema change.
         if (oldVersion < 1) {
           const programs = db.createObjectStore('programs', { keyPath: 'id' });
@@ -49,6 +49,14 @@ export function getDB(): Promise<IDBPDatabase<WorkoutDB>> {
           sessions.createIndex('by_historyKey', 'historyKeys', { multiEntry: true });
 
           db.createObjectStore('settings', { keyPath: 'key' });
+        }
+        if (oldVersion >= 1 && oldVersion < 2) {
+          // Version 2: a program's sections became a list (custom sections). Convert saved programs.
+          let cursor = await tx.objectStore('programs').openCursor();
+          while (cursor) {
+            await cursor.update(normalizeProgram(cursor.value));
+            cursor = await cursor.continue();
+          }
         }
       },
       // Another tab is upgrading or deleting the database: let go so it isn't stuck.
@@ -84,11 +92,12 @@ export async function requestPersistentStorage(): Promise<boolean> {
 /** All programs sorted by position (active and archived). */
 export async function listPrograms(): Promise<Program[]> {
   const db = await getDB();
-  return db.getAllFromIndex('programs', 'by_position');
+  return (await db.getAllFromIndex('programs', 'by_position')).map(normalizeProgram);
 }
 
 export async function getProgram(id: string): Promise<Program | undefined> {
-  return (await getDB()).get('programs', id);
+  const p = await (await getDB()).get('programs', id);
+  return p && normalizeProgram(p);
 }
 
 export async function saveProgram(program: Program): Promise<void> {
@@ -207,7 +216,7 @@ export async function getLastPerformance(key: string): Promise<LastPerformance |
 /** Last performance for every exercise in a program, keyed by historyKey. */
 export async function getHistoryForProgram(program: Program): Promise<Map<string, LastPerformance>> {
   const keys = new Set(
-    [...program.sections.mobility, ...program.sections.workout].map((e) => historyKey(e.id, e.type)),
+    allExercises(program).map((e) => historyKey(e.id, e.type)),
   );
   const map = new Map<string, LastPerformance>();
   await Promise.all(

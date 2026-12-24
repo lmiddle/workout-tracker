@@ -1,8 +1,8 @@
 // Pure helpers for creating and changing programs and exercises.
 // No database access here, so these are easy to test.
 
-import type { Exercise, ExerciseType, Program, SectionKey } from './types';
-import { SECTION_ORDER } from './types';
+import type { Exercise, ExerciseType, Program, ProgramSection, SectionKey, Session } from './types';
+import { LEGACY_SECTION_LABELS } from './types';
 
 /** Random id. Works without a secure context (e.g. testing over LAN http on a phone). */
 export function newId(): string {
@@ -50,7 +50,7 @@ export function newProgram(name: string, position: number, now = Date.now()): Pr
     name: name.trim() || 'Untitled program',
     archived: false,
     position,
-    sections: { mobility: [], workout: [] },
+    sections: [newSection('Mobility', 'mobility'), newSection('Workout', 'workout')],
     createdAt: now,
     updatedAt: now,
   };
@@ -69,10 +69,7 @@ export function duplicateProgram(source: Program, position: number, now = Date.n
     name: `${source.name} (copy)`,
     archived: false,
     position,
-    sections: {
-      mobility: copyExercises(source.sections.mobility),
-      workout: copyExercises(source.sections.workout),
-    },
+    sections: source.sections.map((s) => ({ ...s, exercises: copyExercises(s.exercises) })),
     createdAt: now,
     updatedAt: now,
   };
@@ -87,53 +84,125 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   return copy;
 }
 
+// ---------------------------------------------------------------------------
+// Sections
+// ---------------------------------------------------------------------------
+
+export function newSection(name: string, id: SectionKey = newId(), circuit = true): ProgramSection {
+  return { id, name: name.trim() || 'Section', circuit, exercises: [] };
+}
+
+/** Every exercise of a program, section by section. */
+export function allExercises(program: Program): Exercise[] {
+  return program.sections.flatMap((s) => s.exercises);
+}
+
+export function getSection(program: Program, id: SectionKey): ProgramSection | undefined {
+  return program.sections.find((s) => s.id === id);
+}
+
+/**
+ * Bring a program saved by an older version up to date: the fixed
+ * { mobility, workout } sections become a list (Mobility first), set to circuit.
+ * Programs already in the new shape are returned unchanged.
+ */
+export function normalizeProgram(p: Program): Program {
+  const raw = p.sections as unknown;
+  if (Array.isArray(raw)) {
+    if (raw.length) return p;
+    return { ...p, sections: [newSection('Workout', 'workout')] };
+  }
+  const old = (raw ?? {}) as Record<string, Exercise[] | undefined>;
+  return {
+    ...p,
+    sections: [
+      { ...newSection('Mobility', 'mobility'), exercises: old.mobility ?? [] },
+      { ...newSection('Workout', 'workout'), exercises: old.workout ?? [] },
+    ],
+  };
+}
+
+/** A section's name in a session, including sessions from before sections had names. */
+export function sectionName(session: Pick<Session, 'sections'>, id: SectionKey): string {
+  return session.sections?.find((s) => s.id === id)?.name ?? LEGACY_SECTION_LABELS[id] ?? 'Section';
+}
+
+/** Sections of a session in order, for grouping (older sessions: in the order they appear). */
+export function sessionSectionIds(session: Pick<Session, 'sections' | 'exercises'>): SectionKey[] {
+  if (session.sections?.length) return session.sections.map((s) => s.id);
+  return [...new Set(session.exercises.map((x) => x.section))];
+}
+
+function withSections(program: Program, sections: ProgramSection[]): Program {
+  return { ...program, sections, updatedAt: Date.now() };
+}
+
+function mapSection(program: Program, id: SectionKey, fn: (s: ProgramSection) => ProgramSection): Program {
+  return withSections(program, program.sections.map((s) => (s.id === id ? fn(s) : s)));
+}
+
+export function addSection(program: Program, name: string): Program {
+  return withSections(program, [...program.sections, newSection(name)]);
+}
+
+export function updateSection(program: Program, id: SectionKey, patch: Partial<Pick<ProgramSection, 'name' | 'circuit'>>): Program {
+  return mapSection(program, id, (s) => ({ ...s, ...patch, name: (patch.name ?? s.name).trim() || s.name }));
+}
+
+/** Delete a section and its exercises. The last section can't be deleted. */
+export function removeSection(program: Program, id: SectionKey): Program {
+  if (program.sections.length <= 1) return program;
+  return withSections(program, program.sections.filter((s) => s.id !== id));
+}
+
+export function moveSection(program: Program, from: number, to: number): Program {
+  return withSections(program, moveItem(program.sections, from, to));
+}
+
+// ---------------------------------------------------------------------------
+// Exercises
+// ---------------------------------------------------------------------------
+
 export function findExercise(
   program: Program,
   exerciseId: string,
 ): { section: SectionKey; index: number; exercise: Exercise } | null {
-  for (const section of SECTION_ORDER) {
-    const index = program.sections[section].findIndex((e) => e.id === exerciseId);
-    if (index !== -1) return { section, index, exercise: program.sections[section][index] };
+  for (const s of program.sections) {
+    const index = s.exercises.findIndex((e) => e.id === exerciseId);
+    if (index !== -1) return { section: s.id, index, exercise: s.exercises[index] };
   }
   return null;
-}
-
-function withSections(program: Program, sections: Program['sections']): Program {
-  return { ...program, sections, updatedAt: Date.now() };
 }
 
 /**
  * Insert or update an exercise. If it already exists in another section it is
  * moved to the end of `section`; if it exists in the same section it stays in place.
+ * An unknown section id falls back to the last section.
  */
 export function upsertExercise(program: Program, section: SectionKey, exercise: Exercise): Program {
+  const target = getSection(program, section) ? section : program.sections[program.sections.length - 1].id;
   const existing = findExercise(program, exercise.id);
-  const sections = { ...program.sections };
-  if (existing && existing.section === section) {
-    sections[section] = sections[section].map((e) => (e.id === exercise.id ? exercise : e));
-  } else {
-    if (existing) {
-      sections[existing.section] = sections[existing.section].filter((e) => e.id !== exercise.id);
-    }
-    sections[section] = [...sections[section], exercise];
-  }
-  return withSections(program, sections);
+  return withSections(
+    program,
+    program.sections.map((s) => {
+      if (existing && existing.section === target) {
+        return s.id === target ? { ...s, exercises: s.exercises.map((e) => (e.id === exercise.id ? exercise : e)) } : s;
+      }
+      if (existing && s.id === existing.section) return { ...s, exercises: s.exercises.filter((e) => e.id !== exercise.id) };
+      if (s.id === target) return { ...s, exercises: [...s.exercises, exercise] };
+      return s;
+    }),
+  );
 }
 
 export function removeExercise(program: Program, exerciseId: string): Program {
   const found = findExercise(program, exerciseId);
   if (!found) return program;
-  return withSections(program, {
-    ...program.sections,
-    [found.section]: program.sections[found.section].filter((e) => e.id !== exerciseId),
-  });
+  return mapSection(program, found.section, (s) => ({ ...s, exercises: s.exercises.filter((e) => e.id !== exerciseId) }));
 }
 
 export function moveExercise(program: Program, section: SectionKey, from: number, to: number): Program {
-  return withSections(program, {
-    ...program.sections,
-    [section]: moveItem(program.sections[section], from, to),
-  });
+  return mapSection(program, section, (s) => ({ ...s, exercises: moveItem(s.exercises, from, to) }));
 }
 
 /** Problems that should block saving an exercise. Empty array means valid. */

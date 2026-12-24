@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import Header from '../components/Header';
-import { confirmDialog } from '../components/dialogs';
-import type { Program, SectionKey, WeightUnit } from '../db/types';
-import { SECTION_LABELS, SECTION_ORDER } from '../db/types';
+import { confirmDialog, promptDialog } from '../components/dialogs';
+import type { Program, ProgramSection, SectionKey, WeightUnit } from '../db/types';
 import { copyProgram, getProgram, getSettings, saveProgram, setProgramArchived } from '../db/db';
-import { describeExercise, moveExercise, removeExercise } from '../db/model';
+import {
+  addSection, allExercises, describeExercise, getSection, moveExercise, moveSection, removeExercise, removeSection, updateSection,
+} from '../db/model';
 import { navigate } from '../router';
 import { startWorkout } from '../workout/startWorkout';
 
@@ -72,10 +73,37 @@ export default function ProgramEditorScreen({ programId }: { programId: string }
     else navigate('/');
   }
 
+  async function handleAddSection() {
+    if (!program) return;
+    const name = await promptDialog('New section', { placeholder: 'e.g. Upper body', confirmLabel: 'Add' });
+    if (name === null || !name.trim()) return;
+    await update(addSection(program, name));
+  }
+
+  async function handleRenameSection(sec: ProgramSection) {
+    if (!program) return;
+    const name = await promptDialog('Rename section', { initial: sec.name, confirmLabel: 'Save' });
+    if (name === null || !name.trim()) return;
+    await update(updateSection(program, sec.id, { name }));
+  }
+
+  async function handleDeleteSection(sec: ProgramSection) {
+    if (!program) return;
+    const n = sec.exercises.length;
+    const ok = await confirmDialog(`Delete "${sec.name}"?`, {
+      message: n
+        ? `Its ${n} exercise${n === 1 ? '' : 's'} will be removed from this program. Past workouts keep their history.`
+        : undefined,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (ok) await update(removeSection(program, sec.id));
+  }
+
   async function handleRemove(section: SectionKey, exerciseId: string, exerciseName: string) {
     if (!program) return;
     if (
-      !(await confirmDialog(`Remove "${exerciseName || 'this exercise'}" from ${SECTION_LABELS[section]}?`, {
+      !(await confirmDialog(`Remove "${exerciseName || 'this exercise'}" from ${getSection(program, section)?.name ?? 'this section'}?`, {
         confirmLabel: 'Remove',
         danger: true,
       }))
@@ -93,7 +121,7 @@ export default function ProgramEditorScreen({ programId }: { programId: string }
         {!program.archived && (
           <button
             className="btn btn-primary btn-block btn-huge"
-            disabled={program.sections.mobility.length + program.sections.workout.length === 0}
+            disabled={allExercises(program).length === 0}
             onClick={() => startWorkout(program.id)}
           >
             ▶ Start workout
@@ -117,14 +145,62 @@ export default function ProgramEditorScreen({ programId }: { programId: string }
           <span className="field-hint">Everything on this screen saves automatically. There's no Save button.</span>
         </label>
 
-        {SECTION_ORDER.map((section, sectionIndex) => {
-          const exercises = program.sections[section];
+        {program.sections.map((sec, sectionIndex) => {
+          const { id: section, exercises } = sec;
           return (
             <section key={section} className="section">
-              <h2 className="section-title">
-                <span className="section-num">{sectionIndex + 1}</span> {SECTION_LABELS[section]}
-                <span className="section-count">{exercises.length}</span>
-              </h2>
+              <div className="section-head">
+                <h2 className="section-title">
+                  <span className="section-num">{sectionIndex + 1}</span> {sec.name}
+                  <span className="section-count">{exercises.length}</span>
+                </h2>
+                <div className="reorder">
+                  <button className="icon-btn" aria-label={`Rename ${sec.name}`} onClick={() => handleRenameSection(sec)}>
+                    ✎
+                  </button>
+                  <button
+                    className="icon-btn"
+                    aria-label={`Move ${sec.name} up`}
+                    disabled={sectionIndex === 0}
+                    onClick={() => update(moveSection(program, sectionIndex, sectionIndex - 1))}
+                  >
+                    ▲
+                  </button>
+                  <button
+                    className="icon-btn"
+                    aria-label={`Move ${sec.name} down`}
+                    disabled={sectionIndex === program.sections.length - 1}
+                    onClick={() => update(moveSection(program, sectionIndex, sectionIndex + 1))}
+                  >
+                    ▼
+                  </button>
+                  {program.sections.length > 1 && (
+                    <button className="icon-btn icon-danger" aria-label={`Delete ${sec.name}`} onClick={() => handleDeleteSection(sec)}>
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="segmented segmented-small" role="radiogroup" aria-label={`${sec.name} order`}>
+                {[true, false].map((circuit) => (
+                  <button
+                    key={String(circuit)}
+                    type="button"
+                    role="radio"
+                    aria-checked={sec.circuit === circuit}
+                    className={sec.circuit === circuit ? 'active' : ''}
+                    onClick={() => update(updateSection(program, section, { circuit }))}
+                  >
+                    {circuit ? 'Circuit' : 'One at a time'}
+                  </button>
+                ))}
+              </div>
+              <p className="field-hint section-hint">
+                {sec.circuit
+                  ? 'Set 1 of each exercise in order, then set 2 of each, and so on. Then on to the next section.'
+                  : 'All sets of one exercise, then the next.'}
+              </p>
 
               {exercises.length === 0 && <p className="muted small">No exercises yet.</p>}
 
@@ -170,11 +246,15 @@ export default function ProgramEditorScreen({ programId }: { programId: string }
                 className="btn btn-secondary btn-block"
                 href={`#/program/${program.id}/exercise/new?section=${section}`}
               >
-                + Add to {SECTION_LABELS[section]}
+                + Add to {sec.name}
               </a>
             </section>
           );
         })}
+
+        <button className="btn btn-ghost btn-block" onClick={handleAddSection}>
+          + Add section
+        </button>
 
         <p className="muted small">
           Changes apply to future workouts only. Past sessions keep the version they were logged with.

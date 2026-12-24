@@ -36,6 +36,14 @@ npm run build    # production build in dist/
 - [x] 7. Export/import, PWA install polish
 - [ ] 8. v2 items
 
+Added beyond the spec:
+
+- **Each side** exercises: sets logged left then right, rest after both sides, a switch-sides countdown for holds.
+- **Custom sections**: a program has any number of named sections (new programs start with Mobility and
+  Workout). Each section runs as a **circuit** (set 1 of every exercise, then set 2 of each, and so on;
+  exercises with fewer sets drop out) or **one at a time**. Programs saved before this change are
+  converted when the app opens (database version 2), and older backups still restore.
+
 ## Installing on a phone
 
 The live app is at https://lmiddle.github.io/workout-tracker/ . Every push to `main`

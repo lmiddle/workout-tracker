@@ -162,14 +162,14 @@ export default function ProgramsScreen() {
               <a className="card-main" href={`#/program/${p.id}`}>
                 <span className="card-title">{p.name}</span>
                 <span className="card-sub">
-                  Mobility {p.sections.mobility.length} · Workout {p.sections.workout.length}
+                  {p.sections.map((s) => `${s.name} ${s.exercises.length}`).join(' · ')}
                 </span>
               </a>
               <div className="reorder">
                 <button
                   className="icon-btn icon-start"
                   aria-label={`Start ${p.name}`}
-                  disabled={p.sections.mobility.length + p.sections.workout.length === 0}
+                  disabled={p.sections.every((s) => s.exercises.length === 0)}
                   onClick={() => startWorkout(p.id)}
                 >
                   ▶

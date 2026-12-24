@@ -3,9 +3,8 @@ import Header from '../components/Header';
 import { confirmDialog } from '../components/dialogs';
 import NumberField from '../components/NumberField';
 import type { Exercise, ExerciseType, Program, SectionKey, WeightUnit } from '../db/types';
-import { SECTION_LABELS, SECTION_ORDER } from '../db/types';
 import { getProgram, getSettings, saveProgram } from '../db/db';
-import { findExercise, formatSeconds, newExercise, removeExercise, upsertExercise, validateExercise } from '../db/model';
+import { findExercise, formatSeconds, getSection, newExercise, removeExercise, upsertExercise, validateExercise } from '../db/model';
 import { hashQuery, navigate } from '../router';
 
 interface Props {
@@ -32,7 +31,8 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
       if (!p) return;
       if (isNew) {
         const q = hashQuery().get('section');
-        setSection(q === 'mobility' || q === 'workout' ? q : 'workout');
+        // The section the "+ Add to …" button was in; otherwise the last section.
+        setSection(q && getSection(p, q) ? q : p.sections[p.sections.length - 1].id);
         setDraft(newExercise('weighted'));
       } else {
         const found = findExercise(p, exerciseId);
@@ -157,16 +157,17 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
 
         <div className="field">
           <span className="field-label">Section</span>
-          <div className="segmented" role="radiogroup" aria-label="Section">
-            {SECTION_ORDER.map((s, i) => (
+          <div className="segmented segmented-wrap" role="radiogroup" aria-label="Section">
+            {(program?.sections ?? []).map((s, i) => (
               <button
-                key={s}
+                key={s.id}
+                type="button"
                 role="radio"
-                aria-checked={section === s}
-                className={section === s ? 'active' : ''}
-                onClick={() => setSection(s)}
+                aria-checked={section === s.id}
+                className={section === s.id ? 'active' : ''}
+                onClick={() => setSection(s.id)}
               >
-                {i + 1}. {SECTION_LABELS[s]}
+                {i + 1}. {s.name}
               </button>
             ))}
           </div>
