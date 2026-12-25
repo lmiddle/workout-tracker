@@ -1414,3 +1414,39 @@ textarea {
 .section-head .icon-btn {
   width: 38px;
 }
+
+/* ---------- Per-set targets ---------- */
+.set-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.set-target-row {
+  display: grid;
+  grid-template-columns: 4.2em 1fr 1fr;
+  gap: 10px;
+  align-items: end;
+}
+.set-target-row .field {
+  margin: 0;
+}
+.set-target-num {
+  padding-bottom: 14px;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Column labels once, on the first row; later rows keep them for screen readers only. */
+.set-target-row + .set-target-row .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Voice coach ---------- */
+.voice-toggle.voice-on {
+  color: var(--accent);
+}

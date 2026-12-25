@@ -1,7 +1,7 @@
 // Pure helpers for creating and changing programs and exercises.
 // No database access here, so these are easy to test.
 
-import type { Exercise, ExerciseType, Program, ProgramSection, SectionKey, Session } from './types';
+import type { Exercise, ExerciseType, Program, ProgramSection, SectionKey, Session, SetTarget } from './types';
 import { LEGACY_SECTION_LABELS } from './types';
 
 /** Random id. Works without a secure context (e.g. testing over LAN http on a phone). */
@@ -43,6 +43,26 @@ export function newExercise(type: ExerciseType, name = ''): Exercise {
 /** Done one side at a time (older exercises have no such field). */
 export const isPerSide = (e: Exercise): boolean => e.perSide === true;
 export const switchSecondsOf = (e: Exercise): number => e.switchSeconds ?? 5;
+
+/** Has different targets for each set. */
+export const variesBySet = (e: Exercise): boolean => e.varySets === true && (e.setTargets?.length ?? 0) > 0;
+
+/** The exercise's single target, used for every set unless it varies by set. */
+export function baseTarget(e: Exercise): SetTarget {
+  return { reps: e.targetReps, weight: e.targetWeight, seconds: e.targetDurationSeconds };
+}
+
+/** Targets for set number `i` (0-based). Sets past the end of the list repeat the last entry. */
+export function targetFor(e: Exercise, i: number): SetTarget {
+  if (!variesBySet(e)) return baseTarget(e);
+  const list = e.setTargets!;
+  return { ...list[Math.min(i, list.length - 1)] };
+}
+
+/** One target per set, as the editor shows them. */
+export function setTargetsOf(e: Exercise): SetTarget[] {
+  return Array.from({ length: Math.max(1, e.sets || 1) }, (_, i) => targetFor(e, i));
+}
 
 export function newProgram(name: string, position: number, now = Date.now()): Program {
   return {
@@ -220,6 +240,16 @@ export function validateExercise(e: Exercise): string[] {
     if (!isWholeAtLeast(e.getReadySeconds, 0)) errors.push('Get-ready countdown must be 0 seconds or more.');
     if (isPerSide(e) && !isWholeAtLeast(switchSecondsOf(e), 0)) errors.push('Switch-sides countdown must be 0 seconds or more.');
   }
+  if (variesBySet(e)) {
+    setTargetsOf(e).forEach((t, i) => {
+      if (e.type === 'weighted') {
+        if (!isWholeAtLeast(t.reps, 1)) errors.push(`Set ${i + 1}: reps must be a whole number, 1 or more.`);
+        if (t.weight !== null && !(t.weight >= 0)) errors.push(`Set ${i + 1}: weight cannot be negative.`);
+      } else if (!isWholeAtLeast(t.seconds, 1)) {
+        errors.push(`Set ${i + 1}: hold must be 1 second or more.`);
+      }
+    });
+  }
   return errors;
 }
 
@@ -232,6 +262,14 @@ export function formatSeconds(total: number): string {
 
 /** One-line description used in lists, e.g. "3 × 8 @ 135 lb" or "3 × 0:30 hold". */
 export function describeExercise(e: Exercise, unit: string): string {
+  const each = isPerSide(e) ? ' each side' : '';
+  if (variesBySet(e)) {
+    const list = setTargetsOf(e);
+    if (e.type === 'timed') return `${list.map((t) => formatSeconds(t.seconds ?? 0)).join(' · ')} hold${each}`;
+    const anyWeight = list.some((t) => t.weight !== null);
+    const one = (t: SetTarget) => `${t.weight === null ? (anyWeight ? 'BW' : '') : t.weight}${t.weight === null && !anyWeight ? '' : ' × '}${t.reps ?? '?'}`;
+    return `${list.map(one).join(' · ')}${anyWeight ? ` ${unit}` : ' reps'}${each}`;
+  }
   if (e.type === 'weighted') {
     const weight = e.targetWeight === null ? 'bodyweight' : `${e.targetWeight} ${unit}`;
     return `${e.sets} × ${e.targetReps ?? '?'}${isPerSide(e) ? ' each side' : ''} @ ${weight}`;

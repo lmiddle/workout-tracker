@@ -2,20 +2,21 @@
 // a new one, so the screen can save after every change and tests stay simple.
 
 import type { Exercise, LastPerformance, LoggedSet, Program, SectionKey, Session, SessionExercise, Side, TimerState } from '../db/types';
-import { historyKey, isPerSide, newId, sectionName, switchSecondsOf } from '../db/model';
+import { historyKey, isPerSide, newId, sectionName, switchSecondsOf, targetFor, variesBySet } from '../db/model';
 
 // ---------------------------------------------------------------------------
 // Creating a session
 // ---------------------------------------------------------------------------
 
 /** The planned (pending) set for an exercise, prefilled from its targets. */
-export function plannedSet(e: Exercise): LoggedSet {
+export function plannedSet(e: Exercise, i = 0): LoggedSet {
+  const t = targetFor(e, i);
   return e.type === 'weighted'
-    ? { kind: 'weighted', status: 'pending', weight: e.targetWeight, reps: e.targetReps ?? 0, completedAt: null }
+    ? { kind: 'weighted', status: 'pending', weight: t.weight, reps: t.reps ?? 0, completedAt: null }
     : {
         kind: 'timed',
         status: 'pending',
-        targetSeconds: e.targetDurationSeconds ?? 0,
+        targetSeconds: t.seconds ?? 0,
         durationSeconds: null,
         completedAt: null,
       };
@@ -23,9 +24,15 @@ export function plannedSet(e: Exercise): LoggedSet {
 
 /** Did the targets for this exercise's type change in the program since `then`? */
 function targetsChanged(now: Exercise, then: Exercise): boolean {
-  return now.type === 'weighted'
-    ? now.targetWeight !== then.targetWeight || now.targetReps !== then.targetReps
-    : now.targetDurationSeconds !== then.targetDurationSeconds;
+  if (variesBySet(now) !== variesBySet(then)) return true;
+  const n = variesBySet(now) ? Math.min(now.sets, then.sets) : 1;
+  for (let i = 0; i < n; i++) {
+    const a = targetFor(now, i);
+    const b = targetFor(then, i);
+    const differs = now.type === 'weighted' ? a.weight !== b.weight || a.reps !== b.reps : a.seconds !== b.seconds;
+    if (differs) return true;
+  }
+  return false;
 }
 
 /**
@@ -42,7 +49,7 @@ export function prefillSets(e: Exercise, last: LastPerformance | null): LoggedSe
   for (let i = 0; i < e.sets; i++) {
     for (const side of sides) {
       let set: LoggedSet;
-      if (!usable) set = plannedSet(e);
+      if (!usable) set = plannedSet(e, i);
       else {
         const from = lastSetFor(last.sets, i, side)!;
         set =
@@ -261,7 +268,8 @@ export function updateSet(session: Session, exIndex: number, setIndex: number, p
  */
 function carryForward(session: Session, exIndex: number, setIndex: number): Session {
   const done = session.exercises[exIndex].sets[setIndex];
-  if (!done.touched) return session;
+  // Planned set by set (a pyramid): each set keeps its own numbers.
+  if (!done.touched || variesBySet(session.exercises[exIndex].exercise)) return session;
   return mapExercise(session, exIndex, (x) => ({
     ...x,
     sets: x.sets.map((s, i) => {

@@ -101,6 +101,7 @@ export function parseBackup(text: string): ParseResult {
     weightUnit: st.weightUnit === 'kg' ? 'kg' : 'lb',
     weekStartsOn: st.weekStartsOn === 0 ? 0 : 1,
     lastBackupAt: isNum(st.lastBackupAt) ? st.lastBackupAt : null,
+    voice: st.voice !== false,
   };
   const programs = (raw.programs as Program[]).map((p, i) =>
     normalizeProgram({

@@ -4,7 +4,9 @@ import Stepper from '../components/Stepper';
 import { confirmDialog } from '../components/dialogs';
 import ExerciseNotes from '../components/ExerciseNotes';
 import type { LoggedSet, Session, SessionExercise, TimerState, WeightUnit } from '../db/types';
-import { getSession, getSettings, saveSession } from '../db/db';
+import { getSession, getSettings, saveSession, saveSettings } from '../db/db';
+import { useVoiceCoach } from '../workout/useVoiceCoach';
+import { speechSupported } from '../workout/voice';
 import { describeExercise, formatSeconds, sectionName, sessionSectionIds } from '../db/model';
 import { navigate } from '../router';
 import { formatDoneSet, formatSideSet, shortDate } from '../history/format';
@@ -71,6 +73,7 @@ function countdown(timer: TimerState, now: number): string {
 export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [unit, setUnit] = useState<WeightUnit>('lb');
+  const [voice, setVoice] = useState(false);
   /** Set opened for editing on the current exercise; null = follow the next pending set. */
   const [editing, setEditing] = useState<number | null>(null);
 
@@ -80,7 +83,10 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
   }, []);
 
   useEffect(() => {
-    void getSettings().then((s) => setUnit(s.weightUnit));
+    void getSettings().then((s) => {
+      setUnit(s.weightUnit);
+      setVoice(s.voice !== false);
+    });
     void getSession(sessionId).then((s) => {
       if (!s) return setSession(null);
       // Catch up on timers that ended while the app was closed, without beeping.
@@ -93,6 +99,7 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
   const inProgress = session?.status === 'in_progress';
   const wakeLock = useWakeLock(inProgress);
   const now = useNow(inProgress && session?.timer ? 200 : null);
+  useVoiceCoach(session, voice);
 
   // Advance timers from their timestamps on every tick.
   useEffect(() => {
@@ -158,7 +165,26 @@ export default function WorkoutScreen({ sessionId }: { sessionId: string }) {
 
   return (
     <>
-      <Header title={session.programName} back="/" />
+      <Header
+        title={session.programName}
+        back="/"
+        actions={
+          speechSupported() && (
+            <button
+              className={`icon-btn voice-toggle ${voice ? 'voice-on' : ''}`}
+              aria-label={voice ? 'Voice coach on. Tap to mute' : 'Voice coach off. Tap to turn on'}
+              aria-pressed={voice}
+              onClick={() => {
+                unlockAudio();
+                setVoice(!voice);
+                void saveSettings({ voice: !voice });
+              }}
+            >
+              {voice ? <SpeakerIcon /> : <SpeakerOffIcon />}
+            </button>
+          )
+        }
+      />
       <main className="screen workout">
         <div className="progress">
           <span className="progress-label">
@@ -577,5 +603,23 @@ function WorkoutSummary({ session, onNote }: { session: Session; onNote: (note: 
         </button>
       </main>
     </>
+  );
+}
+
+function SpeakerIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+    </svg>
+  );
+}
+
+function SpeakerOffIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" />
+      <path d="m16 9 6 6M22 9l-6 6" />
+    </svg>
   );
 }

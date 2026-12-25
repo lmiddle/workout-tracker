@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import Header from '../components/Header';
 import { confirmDialog } from '../components/dialogs';
 import NumberField from '../components/NumberField';
-import type { Exercise, ExerciseType, Program, SectionKey, WeightUnit } from '../db/types';
+import type { Exercise, ExerciseType, Program, SectionKey, SetTarget, WeightUnit } from '../db/types';
 import { getProgram, getSettings, saveProgram } from '../db/db';
-import { findExercise, formatSeconds, getSection, newExercise, removeExercise, upsertExercise, validateExercise } from '../db/model';
+import {
+  findExercise, formatSeconds, getSection, newExercise, removeExercise, setTargetsOf, upsertExercise, validateExercise,
+} from '../db/model';
 import { hashQuery, navigate } from '../router';
 
 interface Props {
@@ -73,6 +75,33 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
     });
   }
 
+  /** Changing the number of sets keeps the per-set list the same length (new rows copy the last). */
+  function setSets(v: number | null) {
+    setDraft((d) => {
+      if (!d) return d;
+      const next = { ...d, sets: v as number };
+      if (d.varySets && v !== null && Number.isInteger(v) && v >= 1 && v <= 50) next.setTargets = setTargetsOf(next);
+      return next;
+    });
+  }
+
+  function setVary(on: boolean) {
+    setDraft((d) => {
+      if (!d) return d;
+      // Turning it on starts every row at the current single target (or the rows from before).
+      const rows = d.setTargets?.length ? setTargetsOf({ ...d, varySets: true }) : setTargetsOf({ ...d, varySets: false });
+      return { ...d, varySets: on, setTargets: rows };
+    });
+  }
+
+  function setTarget(i: number, patch: Partial<SetTarget>) {
+    setDraft((d) => {
+      if (!d) return d;
+      const rows = setTargetsOf(d).map((t, j) => (j === i ? { ...t, ...patch } : t));
+      return { ...d, setTargets: rows };
+    });
+  }
+
   function setCue(index: number, value: string) {
     setDraft((d) => {
       if (!d) return d;
@@ -84,8 +113,16 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
 
   async function handleSave() {
     if (!draft || !program) return;
+    const rows = draft.varySets ? setTargetsOf(draft) : draft.setTargets;
     const cleaned: Exercise = {
       ...draft,
+      setTargets: rows,
+      // The first set's numbers double as the exercise's main target.
+      ...(draft.varySets && rows?.length
+        ? draft.type === 'weighted'
+          ? { targetReps: rows[0].reps, targetWeight: rows[0].weight }
+          : { targetDurationSeconds: rows[0].seconds }
+        : {}),
       name: draft.name.trim(),
       cues: draft.cues.map((c) => c.trim()) as Exercise['cues'],
       notes: draft.notes.trim(),
@@ -177,7 +214,7 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
           <NumberField
             label="Sets"
             value={draft.sets}
-            onChange={(v) => set('sets', v as number)}
+            onChange={setSets}
             hint={draft.perSide ? 'Per side' : undefined}
           />
           <NumberField
@@ -216,7 +253,67 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
           </span>
         </div>
 
+        <div className="field">
+          <span className="field-label" id="vary-label">
+            Targets
+          </span>
+          <div className="segmented" role="radiogroup" aria-labelledby="vary-label">
+            {[false, true].map((vary) => (
+              <button
+                key={String(vary)}
+                type="button"
+                role="radio"
+                aria-checked={(draft.varySets === true) === vary}
+                className={(draft.varySets === true) === vary ? 'active' : ''}
+                onClick={() => setVary(vary)}
+              >
+                {vary ? 'Different per set' : 'Same every set'}
+              </button>
+            ))}
+          </div>
+          {draft.varySets && (
+            <span className="field-hint">
+              {draft.type === 'weighted'
+                ? 'Give each set its own reps and weight, like 20 lb × 10, then 25 × 8, then 30 × 6.'
+                : 'Give each set its own hold time.'}
+            </span>
+          )}
+        </div>
+
+        {draft.varySets && (
+          <div className="set-targets">
+            {setTargetsOf(draft).map((t, i) => (
+              <div className="set-target-row" key={i}>
+                <span className="set-target-num">Set {i + 1}</span>
+                {draft.type === 'weighted' ? (
+                  <>
+                    <NumberField label="Reps" value={t.reps} onChange={(v) => setTarget(i, { reps: v })} />
+                    <NumberField
+                      label="Weight"
+                      suffix={unit}
+                      decimal
+                      placeholder="BW"
+                      value={t.weight}
+                      onChange={(v) => setTarget(i, { weight: v })}
+                    />
+                  </>
+                ) : (
+                  <NumberField
+                    label="Hold"
+                    suffix="sec"
+                    value={t.seconds}
+                    onChange={(v) => setTarget(i, { seconds: v })}
+                    hint={t.seconds ? formatSeconds(t.seconds) : undefined}
+                  />
+                )}
+              </div>
+            ))}
+            {draft.type === 'weighted' && <span className="field-hint">Leave weight empty for bodyweight.</span>}
+          </div>
+        )}
+
         {draft.type === 'weighted' ? (
+          !draft.varySets && (
           <div className="grid-2">
             <NumberField label="Target reps" value={draft.targetReps} onChange={(v) => set('targetReps', v)} />
             <NumberField
@@ -229,15 +326,18 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
               hint="Leave empty for bodyweight"
             />
           </div>
+          )
         ) : (
           <div className="grid-2">
-            <NumberField
-              label="Target duration"
-              suffix="sec"
-              value={draft.targetDurationSeconds}
-              onChange={(v) => set('targetDurationSeconds', v)}
-              hint={draft.targetDurationSeconds ? formatSeconds(draft.targetDurationSeconds) : undefined}
-            />
+            {!draft.varySets && (
+              <NumberField
+                label="Target duration"
+                suffix="sec"
+                value={draft.targetDurationSeconds}
+                onChange={(v) => set('targetDurationSeconds', v)}
+                hint={draft.targetDurationSeconds ? formatSeconds(draft.targetDurationSeconds) : undefined}
+              />
+            )}
             <NumberField
               label="Get-ready countdown"
               suffix="sec"
@@ -258,7 +358,7 @@ export default function ExerciseEditorScreen({ programId, exerciseId }: Props) {
         )}
 
         <fieldset className="field">
-          <legend className="field-label">Focus cues (shown at the top during the workout)</legend>
+          <legend className="field-label">Focus cues (shown during the workout, and read aloud the first time)</legend>
           {draft.cues.map((cue, i) => (
             <input
               key={i}

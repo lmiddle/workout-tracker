@@ -2,9 +2,12 @@
 // plays Web Audio after a user tap, so call `unlockAudio()` from a tap handler
 // (e.g. Start workout / Start set) before relying on beeps.
 
+import { unlockSpeech } from './voice';
+
 let ctx: AudioContext | null = null;
 
 export function unlockAudio(): void {
+  unlockSpeech();
   try {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;

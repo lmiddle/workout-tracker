@@ -43,6 +43,12 @@ Added beyond the spec:
   Workout). Each section runs as a **circuit** (set 1 of every exercise, then set 2 of each, and so on;
   exercises with fewer sets drop out) or **one at a time**. Programs saved before this change are
   converted when the app opens (database version 2), and older backups still restore.
+- **Different targets per set** (pyramids): each set has its own reps and weight, or hold time.
+- **Voice coach** (`src/workout/voice.ts`): reads an exercise's focus cues the first time it comes up
+  (timed: right after the get-ready countdown), calls out time left (holds every 10 s; rest every 30 s
+  and at 10 s) and counts down 5 to 1. It never talks over itself: the countdown always wins, time-left
+  callouts are skipped if something else is being said, and a tip only starts if it can finish before
+  the countdown. On/off in Settings and with the speaker button during a workout.
 
 ## Installing on a phone
 

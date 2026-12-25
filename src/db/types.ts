@@ -66,6 +66,21 @@ export interface Exercise {
   perSide?: boolean;
   /** Timed + perSide: countdown between the left and right hold. 0 goes straight on. Missing means 5. */
   switchSeconds?: number;
+
+  /**
+   * Different targets for each set (e.g. a pyramid: 20 lb x 10, 25 x 8, 30 x 6).
+   * Missing or false: every set uses the targets above.
+   */
+  varySets?: boolean;
+  /** With varySets: one entry per set, in order. A missing entry repeats the last one. */
+  setTargets?: SetTarget[];
+}
+
+/** Targets for one set. Weighted sets use reps and weight (null = bodyweight); timed sets use seconds. */
+export interface SetTarget {
+  reps: number | null;
+  weight: number | null;
+  seconds: number | null;
 }
 
 export type Side = 'left' | 'right';
@@ -203,6 +218,8 @@ export interface Settings {
   weekStartsOn: 0 | 1;
   /** When the last backup was exported or copied, for the reminder. */
   lastBackupAt: number | null;
+  /** Spoken tips and countdowns during workouts. Missing (older data) means on. */
+  voice?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -211,4 +228,5 @@ export const DEFAULT_SETTINGS: Settings = {
   weightUnit: 'lb',
   weekStartsOn: 1,
   lastBackupAt: null,
+  voice: true,
 };

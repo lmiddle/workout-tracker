@@ -42,6 +42,28 @@ export default function SettingsScreen() {
         </div>
 
         <div className="field">
+          <span className="field-label">Voice coach</span>
+          <div className="segmented" role="radiogroup" aria-label="Voice coach">
+            {[true, false].map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                role="radio"
+                aria-checked={(settings.voice !== false) === on}
+                className={(settings.voice !== false) === on ? 'active' : ''}
+                onClick={() => update({ voice: on })}
+              >
+                {on ? 'On' : 'Off'}
+              </button>
+            ))}
+          </div>
+          <span className="field-hint">
+            Reads each exercise's tips the first time it comes up, calls out time left, and counts down the last 5
+            seconds. You can also turn it on or off with the speaker button during a workout.
+          </span>
+        </div>
+
+        <div className="field">
           <span className="field-label">Weeks start on</span>
           <div className="segmented" role="radiogroup" aria-label="Weeks start on">
             {([1, 0] as const).map((d) => (
