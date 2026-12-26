@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Header from '../components/Header';
+import { setSoundMode, soundModeSupported } from '../workout/alerts';
 import NumberField from '../components/NumberField';
 import type { Settings, WeightUnit } from '../db/types';
 import { getSettings, saveSettings } from '../db/db';
@@ -58,10 +59,39 @@ export default function SettingsScreen() {
             ))}
           </div>
           <span className="field-hint">
-            Reads each exercise's tips the first time it comes up, calls out time left, and counts down the last 5
-            seconds. You can also turn it on or off with the speaker button during a workout.
+            Announces each exercise and set, reads its focus cues the first time, and during holds calls out the
+            time left and counts down the last 5 seconds. Quiet during rest. You can also turn it on or off with the speaker button during a workout.
           </span>
         </div>
+
+        {soundModeSupported() && (
+          <div className="field">
+            <span className="field-label">Sound with music</span>
+            <div className="segmented" role="radiogroup" aria-label="Sound with music">
+              {(['mix', 'loud'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={(settings.soundMode ?? 'mix') === m}
+                  className={(settings.soundMode ?? 'mix') === m ? 'active' : ''}
+                  onClick={() => {
+                    setSoundMode(m);
+                    void update({ soundMode: m });
+                  }}
+                >
+                  {m === 'mix' ? 'Play over music' : 'Play on silent'}
+                </button>
+              ))}
+            </div>
+            <span className="field-hint">
+              {(settings.soundMode ?? 'mix') === 'mix'
+                ? 'Your music keeps playing under the voice and beeps. The silent switch must be off to hear them.'
+                : 'The voice and beeps play even with the silent switch on, but your music stops and you may need to restart it.'}{' '}
+              iPhone only lets a web app have one or the other.
+            </span>
+          </div>
+        )}
 
         <div className="field">
           <span className="field-label">Weeks start on</span>

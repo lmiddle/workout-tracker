@@ -1,20 +1,26 @@
-// Spoken coaching: an exercise's tips the first time it comes up in a workout,
-// time left during holds and rest, and a 5-4-3-2-1 countdown.
+// Spoken coaching during a workout.
 //
-// The one rule that matters most: never talk over itself. Only one thing is
-// spoken at a time, and when two things want the same moment:
-// - the countdown always wins (it cuts off anything else);
-// - a time-left callout ("20 seconds") is simply skipped if something else is
-//   being said, since a late "20 seconds" would be wrong;
-// - a tip is only started if it can finish before the countdown begins, using a
-//   cautious estimate of how long it takes to say. Tips that don't fit are dropped.
+// What is said:
+// - Every set: the exercise and set ("Press, set 2", "Lunge, set 1, left side").
+//   Weighted: once any rest is over. Timed: as the get-ready countdown starts.
+// - The first time an exercise comes up in a workout: all its focus cues, right
+//   after that announcement (timed: right after the get-ready countdown).
+// - Holds: time left every 10 seconds, then 5, 4, 3, 2, 1. Get-ready: 3, 2, 1.
+// - Rest: nothing (the beep at the end stays).
+//
+// It never talks over itself and nothing is ever cut off. Only one thing is
+// said at a time, in this order of importance:
+// 1. announcements and cues: always said in full, in order;
+// 2. countdown numbers: said if nothing else is being said (otherwise skipped);
+// 3. time left ("20 seconds"): only if it can finish before the next countdown
+//    number, otherwise skipped, since a late "20 seconds" would be wrong.
 //
 // The logic is in `VoiceCoach`, driven by `update(session, now)` several times
 // a second. It talks to the phone's voice through a small `SpeechEngine`, so tests
 // can swap in a fake engine and a fake clock.
 
-import type { Session, TimerState } from '../db/types';
-import { currentSetIndex } from './session';
+import type { Session, SessionExercise, TimerState } from '../db/types';
+import { currentSetIndex, setPosition } from './session';
 
 export interface SpeechEngine {
   /** Start saying `text`. Call `onDone` when it finishes or is cut off. */
@@ -47,65 +53,73 @@ export interface Callout {
   /** Seconds left on the timer when this is said. */
   at: number;
   text: string;
-  /** Countdown numbers: always said, cutting off anything else. */
-  must: boolean;
+  /** A countdown number (vs. a time-left callout). */
+  number: boolean;
 }
 
 /**
- * What to say during a timer, latest first.
+ * Timed callouts, latest first.
  * - Holds: time left every 10 seconds, then 5, 4, 3, 2, 1.
- * - Rest: every 30 seconds and at 10 seconds, then 5, 4, 3, 2, 1.
- * - Get-ready: "Get ready" (or "Switch sides"), then 3, 2, 1 (5 to 1 if it's 8 seconds or longer).
+ * - Get-ready: 3, 2, 1 (5 to 1 if it's 8 seconds or longer).
+ * - Rest: none.
  */
 export function calloutsFor(t: TimerState): Callout[] {
   const d = t.durationSeconds;
   const out: Callout[] = [];
   const countdown = (from: number) => {
-    for (let n = from; n >= 1; n--) out.push({ at: n, text: String(n), must: true });
+    for (let n = from; n >= 1; n--) out.push({ at: n, text: String(n), number: true });
   };
+  if (t.kind === 'rest') return out;
   if (t.kind === 'getReady') {
-    if (d >= 2) out.push({ at: d, text: t.switching ? 'Switch sides' : 'Get ready', must: false });
     countdown(d >= 8 ? 5 : Math.min(3, d - 2));
     return out;
   }
-  const marks = new Set<number>();
-  const step = t.kind === 'hold' ? 10 : 30;
-  for (let at = step; at < d; at += step) if (at > 5) marks.add(at);
-  if (t.kind === 'rest' && d > 12) marks.add(10);
-  for (const at of [...marks].sort((a, b) => b - a)) out.push({ at, text: sayTime(at), must: false });
+  for (let at = Math.floor((d - 1) / 10) * 10; at > 5; at -= 10) out.push({ at, text: sayTime(at), number: false });
   countdown(Math.min(5, d - 1));
   return out;
 }
 
-/** Minimal storage (localStorage in the app) so tips aren't repeated if the app is reopened mid-workout. */
+/** "Press, set 2" / "Lunge, set 1, left side". */
+export function announceSet(x: SessionExercise, setIndex: number): string {
+  const { number, side } = setPosition(x.sets, setIndex);
+  return `${x.exercise.name}, set ${number}${side ? `, ${side} side` : ''}`;
+}
+
+/** Minimal storage (localStorage in the app) so nothing is repeated if the app is reopened mid-workout. */
 export interface KeyValueStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
-const TIPS_KEY = 'voice-tips';
-/** Wait this long on a weighted exercise before reading its tips, so tapping past it stays quiet. */
-const SETTLE_MS = 1200;
-/** Pause after a hold starts (and its beep) before the tips. */
+const STORE_KEY = 'voice-coach';
+/** Weighted: wait this long after arriving on a set (or rest ending) before announcing it. */
+const SETTLE_MS = 1000;
+/** Pause after a hold starts (and its beep) before the cues. */
 const AFTER_GO_MS = 500;
-/** Leave at least this much quiet before a countdown starts. */
-const MARGIN_MS = 400;
+/** Leave at least this much quiet before a countdown number. */
+const MARGIN_MS = 300;
 /** A callout is only said within this long of its moment; older ones (app was asleep) are dropped. */
 const FRESH_MS = 800;
 
 export class VoiceCoach {
   private speakingId = 0;
   private nextId = 1;
-  private speakingTip = false;
   /** Safety net in case the engine never reports the end. */
   private busyUntil = 0;
-  private tipQueue: string[] = [];
-  private tipQueueFor = -1;
+  /** Announcements and cues waiting to be said, for exercise `queueFor`. */
+  private queue: string[] = [];
+  private queueFor = -1;
+  private speakingAnnouncement = false;
   private timerKey = '';
   private prevRemainingMs = Infinity;
   private currentIndex = -1;
-  private currentSince = 0;
-  private tipsDone = new Set<number>();
+  /** When the current exercise came on screen, or the last timer ended, whichever is later. */
+  private settledSince = 0;
+  private hadTimer = false;
+  /** Exercises whose cues were read. */
+  private cuesDone = new Set<number>();
+  /** Sets already announced, as "exercise:set". */
+  private announced = new Set<string>();
 
   constructor(
     private engine: SpeechEngine,
@@ -113,8 +127,11 @@ export class VoiceCoach {
     private store?: KeyValueStore,
   ) {
     try {
-      const saved = JSON.parse(store?.getItem(TIPS_KEY) ?? 'null') as { sessionId: string; done: number[] } | null;
-      if (saved?.sessionId === sessionId) this.tipsDone = new Set(saved.done);
+      const saved = JSON.parse(store?.getItem(STORE_KEY) ?? 'null') as { sessionId: string; cues: number[]; sets: string[] } | null;
+      if (saved?.sessionId === sessionId) {
+        this.cuesDone = new Set(saved.cues);
+        this.announced = new Set(saved.sets);
+      }
     } catch {
       // ignore
     }
@@ -124,8 +141,8 @@ export class VoiceCoach {
   stop(): void {
     if (this.speakingId) this.engine.cancel();
     this.speakingId = 0;
-    this.speakingTip = false;
-    this.tipQueue = [];
+    this.speakingAnnouncement = false;
+    this.queue = [];
   }
 
   update(session: Session, now: number): void {
@@ -133,8 +150,12 @@ export class VoiceCoach {
       this.stop();
       return;
     }
-    const nextMustAt = this.handleTimer(session.timer, now);
-    this.handleTips(session, now, nextMustAt);
+    this.queueAnnouncements(session, now);
+    // Queued announcements go first; timer callouts only fill the quiet.
+    if (this.queue.length && this.quiet(now)) {
+      this.say(this.queue.shift()!, now, true);
+    }
+    this.handleTimer(session.timer, now);
   }
 
   private quiet(now: number): boolean {
@@ -142,16 +163,15 @@ export class VoiceCoach {
     return now > this.busyUntil && !this.engine.isSpeaking?.();
   }
 
-  private say(text: string, now: number, tip: boolean): void {
-    if (this.speakingId) this.engine.cancel();
+  private say(text: string, now: number, announcement: boolean): void {
     const id = this.nextId++;
     this.speakingId = id;
-    this.speakingTip = tip;
+    this.speakingAnnouncement = announcement;
     this.busyUntil = now + estimateSeconds(text) * 2000 + 1500;
     const done = () => {
       if (this.speakingId === id) {
         this.speakingId = 0;
-        this.speakingTip = false;
+        this.speakingAnnouncement = false;
       }
     };
     try {
@@ -161,11 +181,80 @@ export class VoiceCoach {
     }
   }
 
-  /** Say any callout that's due. Returns when the next countdown number is due (ms clock time), or Infinity. */
-  private handleTimer(t: TimerState | null, now: number): number {
+  private enqueue(idx: number, items: string[]): void {
+    if (this.queueFor !== idx) this.queue = [];
+    this.queueFor = idx;
+    this.queue.push(...items);
+  }
+
+  private cuesOf(x: SessionExercise): string[] {
+    return x.exercise.cues.map((c) => c.trim()).filter(Boolean);
+  }
+
+  private queueAnnouncements(session: Session, now: number): void {
+    const idx = session.currentIndex;
+    const x = session.exercises[idx];
+    const t = session.timer;
+    if (idx !== this.currentIndex) {
+      this.currentIndex = idx;
+      this.settledSince = now;
+      // Moved on: what was being said about another exercise stops.
+      if (this.queueFor !== idx) {
+        this.queue = [];
+        if (this.speakingAnnouncement) this.stop();
+      }
+    }
+    if (this.hadTimer && !t) this.settledSince = now; // rest (or a hold) just ended
+    this.hadTimer = !!t;
+    if (!x || x.skipped) return;
+
+    let changed = false;
+    if (x.exercise.type === 'timed') {
+      if (t && t.kind !== 'rest' && t.exerciseIndex === idx) {
+        const key = `${idx}:${t.setIndex}`;
+        const switching = t.kind === 'getReady' && t.switching;
+        // As the get-ready countdown starts (or the hold, if there's none): which exercise and set.
+        if (!switching && !this.announced.has(key)) {
+          this.announced.add(key);
+          this.enqueue(idx, [announceSet(x, t.setIndex)]);
+          changed = true;
+        }
+        if (switching && !this.announced.has(`${key}:switch`)) {
+          this.announced.add(`${key}:switch`);
+          this.enqueue(idx, ['Switch sides']);
+          changed = true;
+        }
+        // Right after the countdown, the first time: every cue.
+        if (t.kind === 'hold' && now - t.startedAt >= AFTER_GO_MS && !this.cuesDone.has(idx)) {
+          this.cuesDone.add(idx);
+          const cues = this.cuesOf(x);
+          if (cues.length) this.enqueue(idx, cues);
+          changed = true;
+        }
+      }
+    } else {
+      // Weighted: once rest is over and the set has been on screen a moment.
+      const i = currentSetIndex(x);
+      const key = `${idx}:${i}`;
+      if (i !== -1 && !t && now - this.settledSince >= SETTLE_MS && !this.announced.has(key)) {
+        this.announced.add(key);
+        const items = [announceSet(x, i)];
+        if (!this.cuesDone.has(idx)) {
+          this.cuesDone.add(idx);
+          items.push(...this.cuesOf(x));
+        }
+        this.enqueue(idx, items);
+        changed = true;
+      }
+    }
+    if (changed) this.save();
+  }
+
+  /** Say a timer callout if one is due and nothing else is being said. */
+  private handleTimer(t: TimerState | null, now: number): void {
     if (!t) {
       this.timerKey = '';
-      return Infinity;
+      return;
     }
     const key = t.kind === 'rest' ? `rest|${t.startedAt}` : `${t.kind}|${t.startedAt}|${t.exerciseIndex}|${t.setIndex}`;
     if (key !== this.timerKey) {
@@ -178,70 +267,22 @@ export class VoiceCoach {
       (c) => this.prevRemainingMs > c.at * 1000 && c.at * 1000 >= remaining && remaining > c.at * 1000 - FRESH_MS,
     );
     this.prevRemainingMs = remaining;
-
-    const nextMust = (after: number) => {
-      const c = callouts.find((x) => x.must && x.at * 1000 < after);
-      return c ? now + (remaining - c.at * 1000) : Infinity;
-    };
-
     const c = due[due.length - 1];
-    if (c) {
-      if (c.must) {
-        if (this.speakingTip) this.tipQueue = [];
-        this.say(c.text, now, false);
-      } else if (this.quiet(now) && now + estimateSeconds(c.text) * 1000 <= nextMust(remaining) - MARGIN_MS) {
-        this.say(c.text, now, false);
-      }
+    if (!c || !this.quiet(now) || this.queue.length) return;
+    if (!c.number) {
+      const next = callouts.find((x) => x.number && x.at * 1000 < remaining);
+      const nextAt = next ? now + (remaining - next.at * 1000) : Infinity;
+      if (now + estimateSeconds(c.text) * 1000 > nextAt - MARGIN_MS) return;
     }
-    return nextMust(remaining);
-  }
-
-  private handleTips(session: Session, now: number, nextMustAt: number): void {
-    const idx = session.currentIndex;
-    const x = session.exercises[idx];
-    const t = session.timer;
-    if (idx !== this.currentIndex) {
-      this.currentIndex = idx;
-      this.currentSince = now;
-    }
-    // Moved on: tips for another exercise stop.
-    if (this.tipQueueFor !== idx) {
-      this.tipQueue = [];
-      if (this.speakingTip) this.stop();
-      this.tipQueueFor = -1;
-    }
-    if (!x) return;
-
-    const cues = x.exercise.cues.map((c) => c.trim()).filter(Boolean);
-    if (!this.tipsDone.has(idx) && cues.length && !x.skipped && currentSetIndex(x) !== -1) {
-      const ready =
-        x.exercise.type === 'timed'
-          ? // Timed: right after the get-ready countdown, as the first hold starts.
-            t?.kind === 'hold' && t.exerciseIndex === idx && now - t.startedAt >= AFTER_GO_MS
-          : // Weighted: once it's been on screen a moment (rest may still be running).
-            (!t || t.kind === 'rest') && now - this.currentSince >= SETTLE_MS;
-      if (ready) {
-        this.tipsDone.add(idx);
-        this.save();
-        this.tipQueue = [`${x.exercise.name}. ${cues[0]}`, ...cues.slice(1)];
-        this.tipQueueFor = idx;
-      }
-    }
-
-    if (this.tipQueue.length && this.tipQueueFor === idx && this.quiet(now)) {
-      const text = this.tipQueue[0];
-      if (now + estimateSeconds(text) * 1000 > nextMustAt - MARGIN_MS) {
-        this.tipQueue = []; // not enough time before the countdown: skip the rest
-      } else {
-        this.tipQueue.shift();
-        this.say(text, now, true);
-      }
-    }
+    this.say(c.text, now, false);
   }
 
   private save(): void {
     try {
-      this.store?.setItem(TIPS_KEY, JSON.stringify({ sessionId: this.sessionId, done: [...this.tipsDone] }));
+      this.store?.setItem(
+        STORE_KEY,
+        JSON.stringify({ sessionId: this.sessionId, cues: [...this.cuesDone], sets: [...this.announced] }),
+      );
     } catch {
       // ignore (private mode, full storage)
     }

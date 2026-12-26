@@ -2,11 +2,42 @@
 // plays Web Audio after a user tap, so call `unlockAudio()` from a tap handler
 // (e.g. Start workout / Start set) before relying on beeps.
 
+import type { SoundMode } from '../db/types';
 import { unlockSpeech } from './voice';
 
 let ctx: AudioContext | null = null;
+let soundMode: SoundMode = 'mix';
+
+interface AudioSessionLike {
+  type: string;
+}
+const audioSession = (): AudioSessionLike | undefined =>
+  typeof navigator === 'undefined' ? undefined : (navigator as unknown as { audioSession?: AudioSessionLike }).audioSession;
+
+/** Whether the phone lets the app choose between mixing with music and playing on silent (iPhone, iOS 17+). */
+export const soundModeSupported = (): boolean => !!audioSession();
+
+/**
+ * 'mix': "ambient" sound that plays over music without stopping it (muted by the silent switch).
+ * 'loud': "playback" sound that plays even on silent, but takes over from music.
+ */
+export function setSoundMode(mode: SoundMode): void {
+  soundMode = mode;
+  applyAudioSession();
+}
+
+function applyAudioSession(): void {
+  const s = audioSession();
+  if (!s) return;
+  try {
+    s.type = soundMode === 'mix' ? 'ambient' : 'playback';
+  } catch {
+    // ignore
+  }
+}
 
 export function unlockAudio(): void {
+  applyAudioSession();
   unlockSpeech();
   try {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

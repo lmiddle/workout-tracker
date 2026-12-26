@@ -220,7 +220,14 @@ export interface Settings {
   lastBackupAt: number | null;
   /** Spoken tips and countdowns during workouts. Missing (older data) means on. */
   voice?: boolean;
+  /**
+   * iPhone: 'mix' plays over music (music keeps going; the silent switch mutes the app).
+   * 'loud' plays even on silent, but takes over from music. Missing means 'mix'.
+   */
+  soundMode?: SoundMode;
 }
+
+export type SoundMode = 'mix' | 'loud';
 
 export const DEFAULT_SETTINGS: Settings = {
   key: 'app',
@@ -229,4 +236,5 @@ export const DEFAULT_SETTINGS: Settings = {
   weekStartsOn: 1,
   lastBackupAt: null,
   voice: true,
+  soundMode: 'mix',
 };

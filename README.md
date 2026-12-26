@@ -44,11 +44,15 @@ Added beyond the spec:
   exercises with fewer sets drop out) or **one at a time**. Programs saved before this change are
   converted when the app opens (database version 2), and older backups still restore.
 - **Different targets per set** (pyramids): each set has its own reps and weight, or hold time.
-- **Voice coach** (`src/workout/voice.ts`): reads an exercise's focus cues the first time it comes up
-  (timed: right after the get-ready countdown), calls out time left (holds every 10 s; rest every 30 s
-  and at 10 s) and counts down 5 to 1. It never talks over itself: the countdown always wins, time-left
-  callouts are skipped if something else is being said, and a tip only starts if it can finish before
-  the countdown. On/off in Settings and with the speaker button during a workout.
+- **Voice coach** (`src/workout/voice.ts`): announces every set ("Press, set 2"; weighted once rest is
+  over, timed as the get-ready countdown starts), reads all focus cues the first time an exercise comes up
+  (timed: right after the get-ready countdown), and during holds calls out time left every 10 s and counts
+  down 5 to 1. Silent during rest. Nothing is ever cut off: announcements and cues come first, countdown
+  numbers are skipped if something else is being said, and time-left callouts only play if they finish
+  before the next number. On/off in Settings and with the speaker button during a workout.
+- **Sound with music** (iPhone, iOS 17+ Audio Session API): "Play over music" (`ambient`, the default:
+  music keeps playing, the silent switch mutes the app) or "Play on silent" (`playback`: plays on silent
+  but takes over from music).
 
 ## Installing on a phone
 

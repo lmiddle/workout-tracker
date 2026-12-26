@@ -102,6 +102,7 @@ export function parseBackup(text: string): ParseResult {
     weekStartsOn: st.weekStartsOn === 0 ? 0 : 1,
     lastBackupAt: isNum(st.lastBackupAt) ? st.lastBackupAt : null,
     voice: st.voice !== false,
+    soundMode: st.soundMode === 'loud' ? 'loud' : 'mix',
   };
   const programs = (raw.programs as Program[]).map((p, i) =>
     normalizeProgram({

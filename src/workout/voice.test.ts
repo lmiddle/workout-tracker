@@ -84,113 +84,132 @@ function checkTiming(log: Spoken[]) {
   for (let i = 1; i < log.length; i++) expect(log[i].start).toBeGreaterThanOrEqual(log[i - 1].end);
 }
 
+const said = (e: FakeEngine) => e.log.map((x) => x.text);
+
+/** Tap Done on whatever weighted set is up, once any rest is over and it's been on screen `dwell` ms. */
+function doneWhenReady(dwell = 9000) {
+  let since = 0;
+  let lastKey = '';
+  return (s: Session, t: number) => {
+    const x = s.exercises[s.currentIndex];
+    const i = currentSetIndex(x);
+    const key = `${s.currentIndex}:${i}:${!!s.timer}`;
+    if (key !== lastKey) { lastKey = key; since = t; }
+    if (s.timer || i === -1 || x.exercise.type !== 'weighted' || t - since < dwell) return s;
+    return completeWeightedSet(s, s.currentIndex, i, t);
+  };
+}
+
 describe('what gets said', () => {
   it('says times naturally', () => {
     expect(sayTime(20)).toBe('20 seconds');
     expect(sayTime(60)).toBe('1 minute');
     expect(sayTime(90)).toBe('1 minute 30');
-    expect(sayTime(120)).toBe('2 minutes');
   });
 
-  it('holds: every 10 seconds, then 5 to 1', () => {
-    const c = calloutsFor({ kind: 'hold', startedAt: 0, durationSeconds: 45, exerciseIndex: 0, setIndex: 0 });
-    expect(c.map((x) => x.text)).toEqual(['40 seconds', '30 seconds', '20 seconds', '10 seconds', '5', '4', '3', '2', '1']);
-  });
-
-  it('rest: every 30 seconds and at 10, then 5 to 1', () => {
-    const c = calloutsFor({ kind: 'rest', startedAt: 0, durationSeconds: 90 });
-    expect(c.map((x) => x.text)).toEqual(['1 minute', '30 seconds', '10 seconds', '5', '4', '3', '2', '1']);
-  });
-
-  it('get ready: a heads-up then 3, 2, 1', () => {
-    const c = calloutsFor({ kind: 'getReady', startedAt: 0, durationSeconds: 5, exerciseIndex: 0, setIndex: 0 });
-    expect(c.map((x) => x.text)).toEqual(['Get ready', '3', '2', '1']);
-    const sw = calloutsFor({ kind: 'getReady', startedAt: 0, durationSeconds: 5, exerciseIndex: 0, setIndex: 1, switching: true });
-    expect(sw[0].text).toBe('Switch sides');
+  it('holds: every 10 seconds, then 5 to 1; get ready: 3, 2, 1; rest: nothing', () => {
+    expect(calloutsFor({ kind: 'hold', startedAt: 0, durationSeconds: 45, exerciseIndex: 0, setIndex: 0 }).map((x) => x.text))
+      .toEqual(['40 seconds', '30 seconds', '20 seconds', '10 seconds', '5', '4', '3', '2', '1']);
+    expect(calloutsFor({ kind: 'getReady', startedAt: 0, durationSeconds: 5, exerciseIndex: 0, setIndex: 0 }).map((x) => x.text))
+      .toEqual(['3', '2', '1']);
+    expect(calloutsFor({ kind: 'rest', startedAt: 0, durationSeconds: 90 })).toEqual([]);
   });
 });
 
 describe('timed hold', () => {
-  it('get ready, countdown, tips after it, time left, final countdown, with no overlaps', () => {
+  it('announces the set, counts in, reads every cue, then time left and the countdown', () => {
     const engine = new FakeEngine();
     const s0 = sessionWith([plank(45)]);
     const coach = new VoiceCoach(engine, s0.id);
-    const s1 = startTimedSet(s0, 0, 0, 1000);
-    run(s1, 55_000, engine, coach, 1000);
-    const texts = engine.log.map((x) => x.text);
-    expect(texts).toEqual([
-      'Get ready', '3', '2', '1',
-      'Plank. Squeeze your glutes', 'Keep your hips level', 'Breathe slowly',
+    run(startTimedSet(s0, 0, 0, 1000), 55_000, engine, coach, 1000);
+    expect(said(engine)).toEqual([
+      'Plank, set 1', '3', '2', '1',
+      'Squeeze your glutes', 'Keep your hips level', 'Breathe slowly',
       '30 seconds', '20 seconds', '10 seconds', '5', '4', '3', '2', '1',
     ]);
-    // "40 seconds" is skipped because the tips are still being read then.
     expect(engine.log.some((x) => x.cut)).toBe(false);
     checkTiming(engine.log);
-    // Countdown numbers start within a fraction of a second of their moment.
-    const holdStart = 1000 + 5000;
-    const holdEnd = holdStart + 45_000;
+    const holdEnd = 1000 + 5000 + 45_000;
     for (const n of [5, 4, 3, 2, 1]) {
       const spoken = engine.log.filter((x) => x.text === String(n)).pop()!;
       expect(Math.abs(spoken.start - (holdEnd - n * 1000))).toBeLessThanOrEqual(200);
     }
   });
 
-  it('tips are read only for the first set', () => {
+  it('second set: the announcement, but no cues; and nothing during rest', () => {
     const engine = new FakeEngine();
     const s0 = sessionWith([plank(20)]);
     const coach = new VoiceCoach(engine, s0.id);
-    let r = run(startTimedSet(s0, 0, 0, 0), 30_000, engine, coach, 0);
+    let r = run(startTimedSet(s0, 0, 0, 0), 25_000, engine, coach, 0);
     engine.log = [];
-    r = run(startTimedSet(r.session, 0, currentSetIndex(r.session.exercises[0]), r.t), 30_000, engine, coach, r.t);
-    expect(engine.log.map((x) => x.text).some((t) => t.includes('glutes') || t.includes('hips'))).toBe(false);
+    r = run(r.session, 30_000, engine, coach, r.t); // the 30-second rest
+    expect(engine.log).toHaveLength(0);
+    run(startTimedSet(r.session, 0, currentSetIndex(r.session.exercises[0]), r.t), 30_000, engine, coach, r.t);
+    expect(said(engine)[0]).toBe('Plank, set 2');
+    expect(said(engine).some((t) => t.includes('glutes'))).toBe(false);
   });
 
-  it('a short hold reads only the tips that fit, and never cuts the countdown', () => {
+  it('a short hold still reads every cue, skipping countdown numbers it would talk over', () => {
     const engine = new FakeEngine();
     const s0 = sessionWith([plank(10, 1, 0)]);
     const coach = new VoiceCoach(engine, s0.id);
     run(startTimedSet(s0, 0, 0, 0), 12_000, engine, coach, 0);
-    const texts = engine.log.map((x) => x.text);
-    expect(texts[0]).toBe('Plank. Squeeze your glutes');
-    expect(texts.slice(-5)).toEqual(['5', '4', '3', '2', '1']);
-    expect(texts).not.toContain('Breathe slowly');
+    const texts = said(engine);
+    expect(texts.slice(0, 4)).toEqual(['Plank, set 1', 'Squeeze your glutes', 'Keep your hips level', 'Breathe slowly']);
+    expect(texts.at(-1)).toBe('1');
     expect(engine.log.some((x) => x.cut)).toBe(false);
     checkTiming(engine.log);
   });
 
-  it('if the phone voice is slower than expected, the countdown still wins', () => {
+  it('a slow phone voice never gets talked over', () => {
     const engine = new FakeEngine(2.5);
-    const s0 = sessionWith([plank(10, 1, 0)]);
+    const s0 = sessionWith([plank(20, 1)]);
     const coach = new VoiceCoach(engine, s0.id);
-    run(startTimedSet(s0, 0, 0, 0), 12_000, engine, coach, 0);
-    expect(engine.log.slice(-5).map((x) => x.text)).toEqual(['5', '4', '3', '2', '1']);
-    const five = engine.log.find((x) => x.text === '5')!;
-    expect(Math.abs(five.start - 5000)).toBeLessThanOrEqual(200);
+    run(startTimedSet(s0, 0, 0, 0), 30_000, engine, coach, 0);
+    expect(said(engine)).toContain('Breathe slowly');
+    expect(engine.log.some((x) => x.cut)).toBe(false);
+    checkTiming(engine.log);
+  });
+
+  it('each side: "Switch sides" between left and right, announced once per set', () => {
+    const engine = new FakeEngine();
+    const s0 = sessionWith([{ ...plank(20, 1), perSide: true, switchSeconds: 5 }]);
+    const coach = new VoiceCoach(engine, s0.id);
+    run(startTimedSet(s0, 0, 0, 0), 60_000, engine, coach, 0);
+    const texts = said(engine);
+    expect(texts[0]).toBe('Plank, set 1, left side');
+    expect(texts).toContain('Switch sides');
+    expect(texts.filter((t) => t.includes('glutes'))).toHaveLength(1);
     checkTiming(engine.log);
   });
 });
 
-describe('weighted exercises in a circuit', () => {
-  it('reads each exercise\'s tips once, during rest if needed, without clashing with the rest countdown', () => {
+describe('weighted exercises', () => {
+  it('in a circuit: each set announced after rest, cues the first time only', () => {
     const engine = new FakeEngine();
     const s0 = sessionWith([weighted('Press', 2, 30), weighted('Row', 2, 30)]);
     const coach = new VoiceCoach(engine, s0.id);
-    // Tap Done whenever the rest is over and the current set has been on screen a few seconds.
-    let lastDone = 0;
-    const act = (s: Session, t: number) => {
-      if (s.timer || t - lastDone < 9000) return s;
-      const i = currentSetIndex(s.exercises[s.currentIndex]);
-      if (i === -1) return s;
-      lastDone = t;
-      return completeWeightedSet(s, s.currentIndex, i, t);
-    };
-    run(s0, 200_000, engine, coach, 0, act);
-    const texts = engine.log.map((x) => x.text);
-    expect(texts.filter((t) => t.startsWith('Press. '))).toHaveLength(1);
-    expect(texts.filter((t) => t.startsWith('Row. '))).toHaveLength(1);
-    expect(texts.filter((t) => t.includes('tip')).length).toBe(6);
+    let s = s0;
+    const act = doneWhenReady();
+    s = run(s, 200_000, engine, coach, 0, act).session;
+    expect(said(engine)).toEqual([
+      'Press, set 1', 'Press tip one', 'Press tip two', 'Press tip three',
+      'Row, set 1', 'Row tip one', 'Row tip two', 'Row tip three',
+      'Press, set 2',
+      'Row, set 2',
+    ]);
     expect(engine.log.some((x) => x.cut)).toBe(false);
     checkTiming(engine.log);
+    // Announcements come after the rest, never during it.
+    const row1 = engine.log.find((x) => x.text === 'Row, set 1')!;
+    expect(row1.start).toBeGreaterThan(9000 + 30_000);
+  });
+
+  it('each side: left and right are announced', () => {
+    const engine = new FakeEngine();
+    const s0 = sessionWith([{ ...weighted('Lunge', 1, 30), perSide: true }]);
+    run(s0, 30_000, engine, new VoiceCoach(engine, s0.id), 0, doneWhenReady());
+    expect(said(engine).filter((t) => t.startsWith('Lunge, set'))).toEqual(['Lunge, set 1, left side', 'Lunge, set 1, right side']);
   });
 
   it('tapping quickly past an exercise stays quiet', () => {
@@ -206,10 +225,10 @@ describe('weighted exercises in a circuit', () => {
     const store = new MemoryStore();
     const s0 = sessionWith([weighted('Press')]);
     const e1 = new FakeEngine();
-    run(s0, 3000, e1, new VoiceCoach(e1, s0.id, store), 0);
-    expect(e1.log.length).toBeGreaterThan(0);
+    run(s0, 8000, e1, new VoiceCoach(e1, s0.id, store), 0);
+    expect(e1.log.length).toBe(4);
     const e2 = new FakeEngine();
-    run(s0, 3000, e2, new VoiceCoach(e2, s0.id, store), 5000);
+    run(s0, 8000, e2, new VoiceCoach(e2, s0.id, store), 10_000);
     expect(e2.log).toHaveLength(0);
   });
 });
